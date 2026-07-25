@@ -20,6 +20,7 @@ import {
 
 import { db } from "@/firebase";
 import AiMessageContent from "@/components/AiMessageContent";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type ChatMessage = {
   id: string;
@@ -39,6 +40,7 @@ type ChatMessage = {
 const PERSONAL_SESSION_ID = "personal";
 
 export default function PersonalAiChat() {
+  const insets = useSafeAreaInsets();
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [thinking, setThinking] = useState(false);
@@ -244,7 +246,13 @@ export default function PersonalAiChat() {
           )}
         </ScrollView>
 
-        <View style={[styles.composer, thinking && styles.composerDisabled]}>
+        <View
+          style={[
+            styles.composer,
+            { paddingBottom: Math.max(insets.bottom, 12) },
+            thinking && styles.composerDisabled,
+          ]}
+        >
           <TextInput
             value={input}
             onChangeText={setInput}
@@ -298,7 +306,7 @@ const styles = StyleSheet.create({
   placeName: { fontSize: 14, fontWeight: "700", color: "#0F172A" },
   placeAddress: { fontSize: 12, lineHeight: 16, color: "#64748B", marginTop: 4 },
   placeLink: { color: "#22C55E", fontWeight: "700", fontSize: 12, marginTop: 6 },
-  composer: { flexDirection: "row", alignItems: "flex-end", padding: 12, paddingBottom: Platform.OS === "ios" ? 12 : 18, borderTopWidth: 1, borderTopColor: "#E2E8F0", backgroundColor: "#FFFFFF" },
+  composer: { flexDirection: "row", alignItems: "flex-end", padding: 12, borderTopWidth: 1, borderTopColor: "#E2E8F0", backgroundColor: "#FFFFFF" },
   composerDisabled: { backgroundColor: "#F8FAFC" },
   input: { flex: 1, maxHeight: 110, minHeight: 44, borderRadius: 22, backgroundColor: "#F1F5F9", color: "#1E293B", fontSize: 15, paddingHorizontal: 16, paddingVertical: 11, marginRight: 9 },
   sendButton: { width: 44, height: 44, borderRadius: 22, backgroundColor: "#1AF364", justifyContent: "center", alignItems: "center" },

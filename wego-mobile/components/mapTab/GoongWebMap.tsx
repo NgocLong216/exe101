@@ -928,7 +928,7 @@ export default function GoongWebMap({ latitude, longitude }: Props) {
     aiChatButton: {
       position: "absolute",
       left: 16,
-      bottom: 112,
+      bottom: 122,
       width: 52,
       height: 52,
       borderRadius: 16,

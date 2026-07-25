@@ -5,10 +5,12 @@ import { HapticTab } from '@/components/haptic-tab';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { CalendarDays, Compass, Settings, Users } from 'lucide-react-native';
 import { useTabBarVisibility } from '@/contexts/TabBarVisibility';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function TabLayout() {
   const colorScheme = useColorScheme();
   const { translateY } = useTabBarVisibility();
+  const insets = useSafeAreaInsets();
   const GREEN = process.env.EXPO_PUBLIC_GREEN_MAIN
 
   return (
@@ -20,7 +22,7 @@ export default function TabLayout() {
         tabBarButton: HapticTab,
         tabBarStyle: {
           position: 'absolute',
-          bottom: 24,
+          bottom: Math.max(insets.bottom, 12),
           left: 24,
           right: 24,
           backgroundColor: '#ffffff',

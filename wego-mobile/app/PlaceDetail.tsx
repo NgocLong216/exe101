@@ -13,6 +13,7 @@ import {
     TouchableOpacity,
     View
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const SERPAPI_KEY = process.env.EXPO_PUBLIC_SERPAPI_KEY;
@@ -65,6 +66,7 @@ interface PlaceData {
 
 export default function PlaceDetailScreen() {
     const router = useRouter();
+    const insets = useSafeAreaInsets();
     const {
         placeId,
         placeName,
@@ -472,7 +474,12 @@ export default function PlaceDetailScreen() {
             </ScrollView>
 
             {/* Bottom Action Bar */}
-            <View style={styles.bottomActionBar}>
+            <View
+                style={[
+                    styles.bottomActionBar,
+                    { paddingBottom: Math.max(insets.bottom, 12) },
+                ]}
+            >
                 <TouchableOpacity
                     style={styles.directionsButton}
                     activeOpacity={0.9}
@@ -595,7 +602,6 @@ const styles = StyleSheet.create({
     bottomActionBar: {
         position: 'absolute', bottom: 0, left: 0, right: 0,
         backgroundColor: '#FFFFFF', paddingHorizontal: 20, paddingTop: 12,
-        paddingBottom: Platform.OS === 'ios' ? 32 : 28,
         flexDirection: 'row', alignItems: 'center', gap: 12,
         borderTopWidth: 1, borderTopColor: '#F1F5F9'
     },
