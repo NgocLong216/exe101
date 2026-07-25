@@ -26,6 +26,7 @@ import {
 } from 'react-native';
 
 import { db } from "@/firebase";
+import AiMessageContent from "@/components/AiMessageContent";
 import * as ImagePicker from "expo-image-picker";
 
 // Định nghĩa kiểu dữ liệu tin nhắn đa dạng (text, map, image)
@@ -996,27 +997,31 @@ export default function GroupChatScreen() {
                       msg.isMe ? styles.myBubble : styles.otherBubble
                     ]}
                   >
-                    <Text
-                      style={[
-                        styles.bubbleText,
-                        msg.isMe
-                          ? styles.myBubbleText
-                          : styles.otherBubbleText
-                      ]}
-                    >
-                      {msg.text?.startsWith("@bot") ? (
-                        <>
-                          <Text style={{ color: "#2563EB", fontWeight: "700" }}>
-                            @bot
-                          </Text>
-                          <Text>
-                            {msg.text.replace("@bot", "")}
-                          </Text>
-                        </>
-                      ) : (
-                        msg.text
-                      )}
-                    </Text>
+                    {msg.type === "ai-text" ? (
+                      <AiMessageContent text={msg.text} />
+                    ) : (
+                      <Text
+                        style={[
+                          styles.bubbleText,
+                          msg.isMe
+                            ? styles.myBubbleText
+                            : styles.otherBubbleText
+                        ]}
+                      >
+                        {msg.text?.startsWith("@bot") ? (
+                          <>
+                            <Text style={{ color: "#2563EB", fontWeight: "700" }}>
+                              @bot
+                            </Text>
+                            <Text>
+                              {msg.text.replace("@bot", "")}
+                            </Text>
+                          </>
+                        ) : (
+                          msg.text
+                        )}
+                      </Text>
+                    )}
                   </View>
                 )}
 

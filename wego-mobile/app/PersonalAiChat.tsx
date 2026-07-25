@@ -19,6 +19,7 @@ import {
 } from "react-native";
 
 import { db } from "@/firebase";
+import AiMessageContent from "@/components/AiMessageContent";
 
 type ChatMessage = {
   id: string;
@@ -195,7 +196,11 @@ export default function PersonalAiChat() {
           {messages.map((message) => (
             <View key={message.id} style={[styles.messageRow, message.role === "user" && styles.userRow]}>
               <View style={[styles.bubble, message.role === "user" ? styles.userBubble : styles.aiBubble]}>
-                <Text style={message.role === "user" ? styles.userText : styles.aiText}>{message.text}</Text>
+                {message.role === "user" ? (
+                  <Text style={styles.userText}>{message.text}</Text>
+                ) : (
+                  <AiMessageContent text={message.text} />
+                )}
                 {message.places?.map((place, index) => (
                   <TouchableOpacity
                     key={`${message.id}-${index}`}
