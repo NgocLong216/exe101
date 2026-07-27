@@ -20,6 +20,7 @@ public class AiPlaceService {
     private final RestTemplate restTemplate;
     private final UserRepository userRepository;
     private final UserAiProfileService userAiProfileService;
+    private final FirebaseLocationService firebaseLocationService;
 
     @Value("${ai.service.free-url:${ai.service.url}}")
     private String freeAiServiceUrl;
@@ -51,6 +52,10 @@ public class AiPlaceService {
             );
         }
         request.setMessage(message);
+        firebaseLocationService.getLocation(firebaseUid).ifPresent(location -> {
+            request.setLatitude(location.getLat());
+            request.setLongitude(location.getLng());
+        });
 
         return restTemplate.postForObject(
                 url,

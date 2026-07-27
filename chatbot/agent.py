@@ -1,5 +1,6 @@
 import json
 import os
+import re
 
 from typing import (
     TypedDict,
@@ -148,6 +149,20 @@ class AgentState(TypedDict):
 
     real_api_response: Optional[dict]
 
+    user_latitude: Optional[float]
+
+    user_longitude: Optional[float]
+
+
+NEARBY_PATTERN = re.compile(
+    r"\b(gần đây|gần tôi|quanh đây|xung quanh|nearby|near me|around me)\b",
+    re.IGNORECASE
+)
+
+
+def requests_nearby_search(text: str) -> bool:
+    return bool(NEARBY_PATTERN.search(text))
+
 
 # =====================================================
 # MEMORY SUMMARY
@@ -218,6 +233,23 @@ def analyze_and_extract(state: AgentState):
 
     user_query = messages[-1].content
 
+    has_user_location = (
+        state.get("user_latitude") is not None
+        and state.get("user_longitude") is not None
+    )
+    if requests_nearby_search(user_query) and not has_user_location:
+        return {
+            "current_extraction": AgentExtraction(
+                is_clear=False,
+                rewritten_query=None,
+                clarification_question=(
+                    "Mình cần quyền truy cập vị trí hiện tại để tìm các địa điểm gần bạn. "
+                    "Bạn hãy bật chia sẻ vị trí rồi thử lại nhé."
+                ),
+                extracted_json=None
+            )
+        }
+
     structured_llm = llm.with_structured_output(
         AgentExtraction
     )
@@ -257,7 +289,14 @@ def analyze_and_extract(state: AgentState):
             ),
 
             HumanMessage(
-                content=user_query
+                content=(
+                    user_query
+                    + (
+                        "\nNgười dùng đã cung cấp tọa độ hiện tại. Nếu yêu cầu có "
+                        "'gần đây/nearby', hãy coi vị trí đã rõ và chỉ rewrite loại địa điểm."
+                        if has_user_location else ""
+                    )
+                )
             )
         ])
     )
@@ -304,6 +343,15 @@ def fetch_real_data_from_api(
             "q": query,
             "api_key": SERP_API_KEY
         }
+
+        latitude = state.get("user_latitude")
+        longitude = state.get("user_longitude")
+        if (
+            requests_nearby_search(str(state["messages"][-1].content))
+            and latitude is not None
+            and longitude is not None
+        ):
+            params["ll"] = f"@{latitude},{longitude},14z"
 
         response = requests.get(
             url,
@@ -628,10 +676,14 @@ agent_app = builder.compile()
 
 def run_agent(
         current_state: dict,
-        user_message: str
+        user_message: str,
+        user_latitude: Optional[float] = None,
+        user_longitude: Optional[float] = None
 ):
 
     state = current_state
+    state["user_latitude"] = user_latitude
+    state["user_longitude"] = user_longitude
 
     state["messages"].append(
         HumanMessage(
