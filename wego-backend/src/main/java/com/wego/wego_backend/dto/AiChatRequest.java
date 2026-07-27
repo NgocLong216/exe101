@@ -14,4 +14,8 @@ public class AiChatRequest {
     private Map<String, Object> userProfile;
 
     private String message;
+
+    private Double latitude;
+
+    private Double longitude;
 }

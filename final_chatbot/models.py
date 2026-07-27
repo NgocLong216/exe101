@@ -13,6 +13,10 @@ class ChatRequest(BaseModel):
 
     message: str
 
+    latitude: Optional[float] = None
+
+    longitude: Optional[float] = None
+
 
 class PlaceDto(BaseModel):
 

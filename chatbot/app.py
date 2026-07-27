@@ -36,7 +36,9 @@ def chat(req: ChatRequest):
 
     response, new_state = run_agent(
         state,
-        req.message
+        req.message,
+        req.latitude,
+        req.longitude
     )
 
     sessions[session_id] = new_state

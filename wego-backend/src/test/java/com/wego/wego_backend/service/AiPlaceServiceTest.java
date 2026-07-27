@@ -25,6 +25,7 @@ class AiPlaceServiceTest {
     private RestTemplate restTemplate;
     private UserRepository userRepository;
     private UserAiProfileService userAiProfileService;
+    private FirebaseLocationService firebaseLocationService;
     private AiPlaceService service;
 
     @BeforeEach
@@ -32,10 +33,12 @@ class AiPlaceServiceTest {
         restTemplate = mock(RestTemplate.class);
         userRepository = mock(UserRepository.class);
         userAiProfileService = mock(UserAiProfileService.class);
+        firebaseLocationService = mock(FirebaseLocationService.class);
         service = new AiPlaceService(
                 restTemplate,
                 userRepository,
-                userAiProfileService
+                userAiProfileService,
+                firebaseLocationService
         );
         ReflectionTestUtils.setField(service, "freeAiServiceUrl", "http://free-ai");
         ReflectionTestUtils.setField(service, "premiumAiServiceUrl", "http://premium-ai");
@@ -76,6 +79,11 @@ class AiPlaceServiceTest {
 
         when(userRepository.findByFirebaseUid("firebase-user-1"))
                 .thenReturn(Optional.of(user));
+        when(firebaseLocationService.getLocation("firebase-user-1"))
+                .thenReturn(Optional.of(new com.wego.wego_backend.dto.LatLng(
+                        10.7769,
+                        106.7009
+                )));
         when(userAiProfileService.syncFromPersonalChats("firebase-user-1"))
                 .thenReturn(Map.of("tags", java.util.List.of("cafe")));
         when(restTemplate.postForObject(
@@ -96,6 +104,8 @@ class AiPlaceServiceTest {
 
         assertEquals("group-1", requestCaptor.getValue().getSessionId());
         assertEquals("firebase-user-1", requestCaptor.getValue().getUserId());
+        assertEquals(10.7769, requestCaptor.getValue().getLatitude());
+        assertEquals(106.7009, requestCaptor.getValue().getLongitude());
         assertEquals("Tìm quán cà phê", requestCaptor.getValue().getMessage());
     }
 }

@@ -193,6 +193,10 @@ class AgentState(TypedDict):
 
     last_results: List[dict]
 
+    user_latitude: Optional[float]
+
+    user_longitude: Optional[float]
+
 
 def get_search_query(extraction: AgentExtraction) -> Optional[str]:
     if extraction.rewritten_query:
@@ -400,6 +404,16 @@ PREFERENCE_PATTERNS = [
 ]
 
 
+NEARBY_PATTERN = re.compile(
+    r"\b(gần đây|gần tôi|quanh đây|xung quanh|nearby|near me|around me)\b",
+    re.IGNORECASE
+)
+
+
+def requests_nearby_search(text: str) -> bool:
+    return bool(NEARBY_PATTERN.search(text))
+
+
 def extract_pattern_labels(text: str, patterns: List[tuple[str, str]]) -> List[str]:
     """
     Input:
@@ -448,7 +462,8 @@ def extract_recent_locations(messages: List[AnyMessage]) -> List[str]:
 
 def build_serp_search_query(
         user_message: str,
-        messages: List[AnyMessage]
+        messages: List[AnyMessage],
+        has_user_location: bool = False
 ) -> tuple[Optional[str], Optional[str]]:
     """
     Input:
@@ -471,8 +486,30 @@ def build_serp_search_query(
         CATEGORY_PATTERNS
     )
 
+    nearby = requests_nearby_search(cleaned)
+
+    if nearby and not has_user_location:
+        return None, (
+            "Mình cần quyền truy cập vị trí hiện tại để tìm các địa điểm gần bạn. "
+            "Bạn hãy bật chia sẻ vị trí rồi thử lại nhé."
+        )
+
     if not categories:
+        if nearby:
+            nearby_query = NEARBY_PATTERN.sub(" ", cleaned)
+            nearby_query = re.sub(
+                r"\b(tìm|kiếm|cho tôi|giúp tôi|find|search|show me)\b",
+                " ",
+                nearby_query,
+                flags=re.IGNORECASE
+            )
+            nearby_query = re.sub(r"\s+", " ", nearby_query).strip()
+            if nearby_query:
+                return nearby_query, None
         return None, None
+
+    if nearby:
+        return categories[0], None
 
     locations = extract_pattern_labels(
         cleaned,
@@ -536,7 +573,8 @@ def preference_matches_place_text(
 
 def quick_search_extraction(
         user_message: str,
-        messages: List[AnyMessage]
+        messages: List[AnyMessage],
+        has_user_location: bool = False
 ) -> Optional[AgentExtraction]:
     """
     Input:
@@ -555,7 +593,8 @@ def quick_search_extraction(
     """
     search_query, clarification_question = build_serp_search_query(
         user_message,
-        messages
+        messages,
+        has_user_location
     )
 
     if clarification_question:
@@ -796,7 +835,9 @@ def analyze_and_extract(state: AgentState):
 
     quick_extraction = quick_search_extraction(
         user_query,
-        messages
+        messages,
+        state.get("user_latitude") is not None
+        and state.get("user_longitude") is not None
     )
 
     if quick_extraction:
@@ -936,6 +977,17 @@ def fetch_real_data_from_api(
             "q": query,
             "api_key": SERP_API_KEY
         }
+
+        user_message = str(state["messages"][-1].content)
+        latitude = state.get("user_latitude")
+        longitude = state.get("user_longitude")
+        if (
+            requests_nearby_search(user_message)
+            and latitude is not None
+            and longitude is not None
+        ):
+            # SerpAPI Google Maps uses ll to center and zoom a local search.
+            params["ll"] = f"@{latitude},{longitude},14z"
 
         response = requests.get(
             url,
@@ -1382,12 +1434,16 @@ def run_agent(
         current_state: dict,
         user_message: str,
         user_id: str,
-        user_profile: Optional[dict] = None
+        user_profile: Optional[dict] = None,
+        user_latitude: Optional[float] = None,
+        user_longitude: Optional[float] = None
 ):
 
     profile = user_profile or get_user_profile(user_id)
     current_state["profile_summary"] = profile_summary_text(profile)
     current_state.setdefault("last_results", [])
+    current_state["user_latitude"] = user_latitude
+    current_state["user_longitude"] = user_longitude
 
     state = current_state
 
