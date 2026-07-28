@@ -2,7 +2,7 @@ import { ScheduleResponse, getMySchedules, completeSchedule } from '@/apis/sched
 import { PlaceDetail } from '@/components/mapTab/bottomSheet';
 import LoadingIcon from '../../components/loadingScreen/LoadingIcon';
 import { LatLng } from '@/types/location';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { MapPin } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
@@ -244,9 +244,11 @@ export default function ScheduleScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    fetchSchedules();
-  }, [fetchSchedules]);
+  useFocusEffect(
+    useCallback(() => {
+      void fetchSchedules();
+    }, [fetchSchedules])
+  );
 
   const onRefresh = useCallback(() => {
     fetchSchedules(true);

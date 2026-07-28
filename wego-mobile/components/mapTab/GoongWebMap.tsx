@@ -2,9 +2,9 @@ import { useAuth } from "@/auth0/AuthContext";
 import { LocationResult } from "@/types/location";
 import { MarkerPoint } from "@/types/map";
 import { Ionicons } from "@expo/vector-icons";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { getAuth } from "firebase/auth";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, BackHandler, Image, Keyboard, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 import { WebView } from "react-native-webview";
@@ -168,6 +168,7 @@ export default function GoongWebMap({ latitude, longitude }: Props) {
   // ─── Group Switcher States ──────────────────────────────────────────────────
   const [groups, setGroups] = useState<GroupResponse[]>([]);
   const [groupChooseVisible, setGroupChooseVisible] = useState(false);
+  const [membershipRefreshKey, setMembershipRefreshKey] = useState(0);
   const { groupId: initialGroupId, placeId, placeName, lat, lng, prevRoute } = useLocalSearchParams<{
     placeId?: string;
     placeName?: string;
@@ -217,15 +218,35 @@ export default function GoongWebMap({ latitude, longitude }: Props) {
   };
 
   // Load danh sách nhóm của user khi vào map
-  useEffect(() => {
-    async function loadGroups() {
-      const userGroups = await getUserGroups();
-      setGroups(userGroups);
-      // Nếu params không truyền sang groupId nhưng user có group, tự chọn group đầu tiên làm mặc định
-      setActiveGroupId((current) => current ?? userGroups[0]?.id);
-    }
-    loadGroups();
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      setMembershipRefreshKey((current) => current + 1);
+
+      async function loadGroups() {
+        try {
+          const userGroups = await getUserGroups();
+          if (cancelled) return;
+
+          setGroups(userGroups);
+          // Nếu params không truyền sang groupId nhưng user có group, tự chọn group đầu tiên làm mặc định
+          setActiveGroupId((current) => {
+            if (current && userGroups.some((group) => group.id === current)) {
+              return current;
+            }
+            return userGroups[0]?.id;
+          });
+        } catch (error) {
+          console.log("LOAD GROUPS ERROR", error);
+        }
+      }
+      void loadGroups();
+
+      return () => {
+        cancelled = true;
+      };
+    }, [])
+  );
 
   // Keep the WebView document stable while live GPS props change.
   const initialHtmlRef = useRef<string | null>(null);
@@ -261,7 +282,7 @@ export default function GoongWebMap({ latitude, longitude }: Props) {
     return () => {
       unsub();
     };
-  }, [activeGroupId, currentUid]);
+  }, [activeGroupId, currentUid, membershipRefreshKey]);
 
   const latestMembersRef = useRef(members);
   latestMembersRef.current = members;
@@ -757,6 +778,8 @@ export default function GoongWebMap({ latitude, longitude }: Props) {
             ref={searchBarRef}
             onSelectLocation={handleSearch}
             onFocusChange={handleSearchFocusChange}
+            latitude={latitude}
+            longitude={longitude}
           />
         )}
 

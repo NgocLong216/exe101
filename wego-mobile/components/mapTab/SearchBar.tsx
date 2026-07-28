@@ -1,6 +1,6 @@
-import { Search, X } from "lucide-react-native";
+import { MapPin, Search, X } from "lucide-react-native";
 import type { LocationResult } from "@/types/location";
-import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import {
     FlatList,
     Keyboard,
@@ -13,11 +13,14 @@ import {
 import type { PlaceDetail } from "./bottomSheet";
 
 const GOONG_API_KEY = process.env.EXPO_PUBLIC_GOONG_API_KEY_2;
+const NEARBY_RADIUS_KM = 10;
 // hoặc: import { GOONG_API_KEY } from "../config";
 
 type Props = {
     onSelectLocation: (location: LocationResult, detail: PlaceDetail) => void;
     onFocusChange?: (focused: boolean) => void;
+    latitude: number;
+    longitude: number;
 };
 
 export type SearchBarRef = {
@@ -25,12 +28,13 @@ export type SearchBarRef = {
 };
 
 const SearchBar = forwardRef<SearchBarRef, Props>(function SearchBar(
-    { onSelectLocation, onFocusChange },
+    { onSelectLocation, onFocusChange, latitude, longitude },
     ref
 ) {
     const [query, setQuery] = useState("");
     const [results, setResults] = useState([]);
     const [lastSelect, setLastSelect] = useState("");
+    const [isFocused, setIsFocused] = useState(false);
     const detailRequestRef = useRef<AbortController | null>(null);
     const inputRef = useRef<TextInput>(null);
 
@@ -40,28 +44,22 @@ const SearchBar = forwardRef<SearchBarRef, Props>(function SearchBar(
 
     useEffect(() => () => detailRequestRef.current?.abort(), []);
 
-    useEffect(() => {
-        if (query.length < 2 || query === lastSelect) {
-            setResults([]);
-            return;
-        }
-
-        const controller = new AbortController();
-        const timeout = setTimeout(() => {
-            fetchAutocomplete(query, controller.signal);
-        }, 500); // debounce
-
-        return () => {
-            clearTimeout(timeout);
-            controller.abort();
-        };
-    }, [query, lastSelect]);
-
-    const fetchAutocomplete = async (text: string, signal: AbortSignal) => {
+    const fetchAutocomplete = useCallback(async (text: string, signal: AbortSignal) => {
         try {
+            const nearbyPattern = /\bnearby\b|\bnear\s+me\b|gần\s+(đây|tôi)|xung\s+quanh/gi;
+            const isNearbySearch = nearbyPattern.test(text);
+            nearbyPattern.lastIndex = 0;
+            const searchText = isNearbySearch
+                ? text.replace(nearbyPattern, "").trim() || "địa điểm"
+                : text;
+
             const url =
                 `https://rsapi.goong.io/Place/AutoComplete` +
-                `?api_key=${GOONG_API_KEY}&input=${encodeURIComponent(text)}`;
+                `?api_key=${GOONG_API_KEY}` +
+                `&input=${encodeURIComponent(searchText)}` +
+                (isNearbySearch
+                    ? `&location=${latitude},${longitude}&radius=${NEARBY_RADIUS_KM}`
+                    : "");
 
             const res = await fetch(url, { signal });
             if (!res.ok) throw new Error(`Autocomplete failed: ${res.status}`);
@@ -71,13 +69,37 @@ const SearchBar = forwardRef<SearchBarRef, Props>(function SearchBar(
             if (err instanceof Error && err.name === "AbortError") return;
             console.log("Autocomplete error:", err);
         }
-    };
+    }, [latitude, longitude]);
+
+    useEffect(() => {
+        if (query.length < 2 || query === lastSelect) {
+            setResults([]);
+            return;
+        }
+
+        const controller = new AbortController();
+        const timeout = setTimeout(() => {
+            void fetchAutocomplete(query, controller.signal);
+        }, 500); // debounce
+
+        return () => {
+            clearTimeout(timeout);
+            controller.abort();
+        };
+    }, [fetchAutocomplete, query, lastSelect]);
 
     const handleDelete = () => {
         detailRequestRef.current?.abort();
         setLastSelect("");
         setQuery("");
     }
+
+    const handleNearbyPress = () => {
+        setLastSelect("");
+        setResults([]);
+        setQuery("gần đây");
+        inputRef.current?.focus();
+    };
 
     const handleSelect = async (place : any) => {
         Keyboard.dismiss();
@@ -132,12 +154,18 @@ const SearchBar = forwardRef<SearchBarRef, Props>(function SearchBar(
                 <Search />
                 <TextInput
                     ref={inputRef}
-                    placeholder="Search location..."
+                    placeholder="Search location or nearby..."
                     placeholderTextColor="#94A3B8"
                     value={query}
                     onChangeText={setQuery}
-                    onFocus={() => onFocusChange?.(true)}
-                    onBlur={() => onFocusChange?.(false)}
+                    onFocus={() => {
+                        setIsFocused(true);
+                        onFocusChange?.(true);
+                    }}
+                    onBlur={() => {
+                        setIsFocused(false);
+                        onFocusChange?.(false);
+                    }}
                     style={styles.input}
                 />
                 {query !== "" && (
@@ -147,11 +175,29 @@ const SearchBar = forwardRef<SearchBarRef, Props>(function SearchBar(
                 )}
             </View>
 
+            {/* {isFocused && query.trim() === "" && (
+                <View style={styles.list}>
+                    <TouchableOpacity
+                        style={[styles.item, styles.nearbyItem]}
+                        onPress={handleNearbyPress}
+                    >
+                        <View style={styles.nearbyIcon}>
+                            <MapPin size={18} color="#2563EB" />
+                        </View>
+                        <View>
+                            <Text style={styles.nearbyTitle}>Tìm địa điểm gần đây</Text>
+                            <Text style={styles.nearbySubtitle}>Trong bán kính {NEARBY_RADIUS_KM} km</Text>
+                        </View>
+                    </TouchableOpacity>
+                </View>
+            )} */}
+
             {(lastSelect !== query) && results.length > 0 && (
                 <FlatList
                     data={results}
                     keyExtractor={(item : any) => item.place_id}
                     style={styles.list}
+                    keyboardShouldPersistTaps="handled"
                     renderItem={({ item }) => (
                         <TouchableOpacity
                             style={styles.item}
@@ -208,5 +254,28 @@ const styles = StyleSheet.create({
         padding: 12,
         borderBottomWidth: 0.5,
         borderColor: "#ddd"
+    },
+    nearbyItem: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+    },
+    nearbyIcon: {
+        width: 34,
+        height: 34,
+        borderRadius: 17,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: "#DBEAFE",
+    },
+    nearbyTitle: {
+        color: "#0F172A",
+        fontSize: 14,
+        fontWeight: "600",
+    },
+    nearbySubtitle: {
+        marginTop: 2,
+        color: "#64748B",
+        fontSize: 12,
     }
 });
