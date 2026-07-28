@@ -28,17 +28,20 @@ function getManeuverIcon(maneuver: string): string {
     return 'arrow-up';
 }
 
-function getManeuverLabel(maneuver: string): string {
+function getManeuverLabel(
+    maneuver: string,
+    t: ReturnType<typeof useLanguage>['t'],
+): string {
     const m = (maneuver ?? '').toLowerCase();
-    if (m.includes('turn-right') || m.includes('turn right')) return 'Rẽ phải';
-    if (m.includes('turn-left') || m.includes('turn left')) return 'Rẽ trái';
-    if (m.includes('slight-right') || m.includes('slight right')) return 'Rẽ nhẹ phải';
-    if (m.includes('slight-left') || m.includes('slight left')) return 'Rẽ nhẹ trái';
-    if (m.includes('uturn')) return 'Quay đầu';
-    if (m.includes('roundabout') || m.includes('rotary')) return 'Vòng xuyến';
-    if (m.includes('arrive') || m.includes('destination')) return 'Đến nơi';
-    if (m.includes('merge')) return 'Nhập làn';
-    return 'Đi thẳng';
+    if (m.includes('slight-right') || m.includes('slight right')) return t('slightRight');
+    if (m.includes('slight-left') || m.includes('slight left')) return t('slightLeft');
+    if (m.includes('turn-right') || m.includes('turn right')) return t('turnRight');
+    if (m.includes('turn-left') || m.includes('turn left')) return t('turnLeft');
+    if (m.includes('uturn')) return t('uTurn');
+    if (m.includes('roundabout') || m.includes('rotary')) return t('roundabout');
+    if (m.includes('arrive') || m.includes('destination')) return t('arrive');
+    if (m.includes('merge') || m.includes('ramp')) return t('merge');
+    return t('goStraight');
 }
 
 function formatDistance(metres: number): string {
@@ -46,12 +49,15 @@ function formatDistance(metres: number): string {
     return `${Math.round(metres)} m`;
 }
 
-function formatDuration(seconds: number): string {
+function formatDuration(
+    seconds: number,
+    t: ReturnType<typeof useLanguage>['t'],
+): string {
     const mins = Math.round(seconds / 60);
-    if (mins < 60) return `${mins} phút`;
+    if (mins < 60) return `${mins} ${t('minuteShort')}`;
     const h = Math.floor(mins / 60);
     const m = mins % 60;
-    return `${h} giờ${m > 0 ? ` ${m} phút` : ''}`;
+    return `${h} ${t('hourShort')}${m > 0 ? ` ${m} ${t('minuteShort')}` : ''}`;
 }
 
 function getETA(durationSeconds: number): string {
@@ -344,10 +350,10 @@ export default function NavigationScreen() {
                             </View>
                             <View style={styles.headerTextBox}>
                                 <Text style={styles.maneuverLabel} numberOfLines={1}>
-                                    {getManeuverLabel(currentStep?.maneuver ?? 'straight')}
+                                    {getManeuverLabel(currentStep?.maneuver ?? 'straight', t)}
                                 </Text>
                                 <Text style={styles.roadName} numberOfLines={2}>
-                                    {currentStep?.instruction || placeName || 'Đang điều hướng...'}
+                                    {currentStep?.instruction || placeName || t('navigating')}
                                 </Text>
                             </View>
                             <View style={styles.stepDistBadge}>
@@ -361,7 +367,7 @@ export default function NavigationScreen() {
                             <View style={styles.nextStepRow}>
                                 <Ionicons name="return-down-forward-outline" size={15} color="rgba(15,23,42,0.6)" />
                                 <Text style={styles.nextStepText} numberOfLines={1}>
-                                    {'  '}Sau đó: {getManeuverLabel(nextStep.maneuver)} • {formatDistance(nextStep.distance)}
+                                    {'  '}{t('then')}: {getManeuverLabel(nextStep.maneuver, t)} • {formatDistance(nextStep.distance)}
                                 </Text>
                             </View>
                         )}
@@ -419,7 +425,7 @@ export default function NavigationScreen() {
                     <View style={styles.statsRow}>
                         {/* Duration */}
                         <View style={styles.statBlock}>
-                            <Text style={styles.statValue}>{formatDuration(remainingDuration)}</Text>
+                            <Text style={styles.statValue}>{formatDuration(remainingDuration, t)}</Text>
                             <Text style={styles.statLabel}>{t('travelTime')}</Text>
                         </View>
                         <View style={styles.divider} />
