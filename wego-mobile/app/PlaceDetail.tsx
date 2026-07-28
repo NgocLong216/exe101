@@ -502,9 +502,10 @@ export default function PlaceDetailScreen() {
                             return;
                         }
 
-                        // Các trường hợp khác
+                        // Personal AI skips meeting setup and opens the route on the map.
+                        // Other entry points keep the existing meeting setup flow.
                         router.push({
-                            pathname: "/MeetingSetup",
+                            pathname: prevRoute === "/PersonalAiChat" ? "/" : "/MeetingSetup",
                             params: {
                                 placeId,
                                 placeName,
