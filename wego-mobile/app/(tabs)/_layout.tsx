@@ -6,12 +6,14 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { CalendarDays, Compass, Settings, Users } from 'lucide-react-native';
 import { useTabBarVisibility } from '@/contexts/TabBarVisibility';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 export default function TabLayout() {
   const colorScheme = useColorScheme();
   const { translateY } = useTabBarVisibility();
   const insets = useSafeAreaInsets();
   const GREEN = process.env.EXPO_PUBLIC_GREEN_MAIN
+  const { t } = useLanguage();
 
   return (
     <Tabs
@@ -50,28 +52,28 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Map',
+          title: t('map'),
           tabBarIcon: ({ color }) => <Compass size={24} color={color} />,
         }}
       />
       <Tabs.Screen
         name="schedule"
         options={{
-          title: 'Schedule',
+          title: t('schedule'),
           tabBarIcon: ({ color }) => <CalendarDays size={24} color={color} />,
         }}
       />
       <Tabs.Screen
         name="groups"
         options={{
-          title: 'Groups',
+          title: t('groups'),
           tabBarIcon: ({ color }) => <Users size={24} color={color} />,
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
-          title: 'Settings',
+          title: t('settings'),
           tabBarIcon: ({ color }) => <Settings size={24} color={color} />,
         }}
       />

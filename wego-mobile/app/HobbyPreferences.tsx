@@ -12,10 +12,18 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 const GREEN = '#22c55e';
 const DESTINATIONS = ['Coffee', 'Buffet', 'BBQ', 'Restaurants', 'Street food', 'Parks', 'Shopping', 'Hotels'];
 const VIBES = ['Cosy', 'Quiet', 'Luxury', 'Romantic', 'Trendy', 'Family-friendly', 'Budget-friendly', 'Outdoor'];
+const VI_LABELS: Record<string, string> = {
+  Coffee: 'Cà phê', Buffet: 'Buffet', BBQ: 'Đồ nướng', Restaurants: 'Nhà hàng',
+  'Street food': 'Ẩm thực đường phố', Parks: 'Công viên', Shopping: 'Mua sắm', Hotels: 'Khách sạn',
+  Cosy: 'Ấm cúng', Quiet: 'Yên tĩnh', Luxury: 'Sang trọng', Romantic: 'Lãng mạn',
+  Trendy: 'Thời thượng', 'Family-friendly': 'Phù hợp gia đình',
+  'Budget-friendly': 'Tiết kiệm', Outdoor: 'Ngoài trời',
+};
 
 function ChoiceChip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
   return (
@@ -27,6 +35,7 @@ function ChoiceChip({ label, selected, onPress }: { label: string; selected: boo
 }
 
 export default function HobbyPreferencesScreen() {
+  const { language, t } = useLanguage();
   const { next } = useLocalSearchParams<{ next?: string }>();
   const [destinations, setDestinations] = useState<string[]>([]);
   const [vibes, setVibes] = useState<string[]>([]);
@@ -38,7 +47,7 @@ export default function HobbyPreferencesScreen() {
 
   const continueToApp = async () => {
     if (destinations.length === 0 && vibes.length === 0) {
-      Alert.alert('Choose your interests', 'Select at least one option so WeGo can personalize your experience.');
+      Alert.alert(t('chooseInterests'), t('chooseInterestsMessage'));
       return;
     }
     setSaving(true);
@@ -46,7 +55,7 @@ export default function HobbyPreferencesScreen() {
       await saveHobbyPreferences(destinations, vibes);
       router.replace((next || '/(tabs)') as Href);
     } catch (error) {
-      Alert.alert('Could not save', error instanceof Error ? error.message : 'Please try again.');
+      Alert.alert(t('couldNotSave'), error instanceof Error ? error.message : t('tryAgain'));
     } finally {
       setSaving(false);
     }
@@ -56,23 +65,23 @@ export default function HobbyPreferencesScreen() {
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.icon}><Ionicons name="sparkles" size={30} color={GREEN} /></View>
-        <Text style={styles.title}>What do you enjoy?</Text>
-        <Text style={styles.subtitle}>Pick a few interests. We’ll use them to make WeGo recommendations feel more like you.</Text>
+        <Text style={styles.title}>{t('interestsTitle')}</Text>
+        <Text style={styles.subtitle}>{t('interestsSubtitle')}</Text>
 
-        <Text style={styles.sectionTitle}>DESTINATIONS</Text>
+        <Text style={styles.sectionTitle}>{t('destinations')}</Text>
         <View style={styles.options}>
-          {DESTINATIONS.map((item) => <ChoiceChip key={item} label={item} selected={destinations.includes(item)} onPress={() => toggle(item, destinations, setDestinations)} />)}
+          {DESTINATIONS.map((item) => <ChoiceChip key={item} label={language === 'vi' ? VI_LABELS[item] : item} selected={destinations.includes(item)} onPress={() => toggle(item, destinations, setDestinations)} />)}
         </View>
 
-        <Text style={styles.sectionTitle}>VIBE</Text>
+        <Text style={styles.sectionTitle}>{t('vibe')}</Text>
         <View style={styles.options}>
-          {VIBES.map((item) => <ChoiceChip key={item} label={item} selected={vibes.includes(item)} onPress={() => toggle(item, vibes, setVibes)} />)}
+          {VIBES.map((item) => <ChoiceChip key={item} label={language === 'vi' ? VI_LABELS[item] : item} selected={vibes.includes(item)} onPress={() => toggle(item, vibes, setVibes)} />)}
         </View>
       </ScrollView>
 
       <View style={styles.footer}>
         <TouchableOpacity disabled={saving} onPress={continueToApp} style={[styles.continueButton, saving && styles.disabled]}>
-          {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.continueText}>Continue</Text>}
+          {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.continueText}>{t('continue')}</Text>}
         </TouchableOpacity>
       </View>
     </SafeAreaView>

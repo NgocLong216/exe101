@@ -9,6 +9,7 @@ import { AppState } from "react-native";
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
 import { TabBarVisibilityProvider } from '@/contexts/TabBarVisibility';
+import { LanguageProvider } from '@/contexts/LanguageContext';
 
 import { AuthProvider } from '@/auth0/AuthContext';
 import AuthGate from '@/auth0/AuthGate';
@@ -65,9 +66,10 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <AuthProvider>
-        <ThemeProvider value={colorScheme === 'light' ? DarkTheme : DefaultTheme}>
-          <AuthGate />
-          <TabBarVisibilityProvider>
+        <LanguageProvider>
+          <ThemeProvider value={colorScheme === 'light' ? DarkTheme : DefaultTheme}>
+            <AuthGate />
+            <TabBarVisibilityProvider>
             <Stack
               screenOptions={{ headerShown: false }}
             >
@@ -87,9 +89,10 @@ export default function RootLayout() {
               <Stack.Screen name="Payment" options={{ headerShown: false, animation: 'slide_from_right' }} />
               <Stack.Screen name="PersonalAiChat" options={{ headerShown: false, animation: 'slide_from_right' }} />
             </Stack>
-          </TabBarVisibilityProvider>
-          <StatusBar style="auto" />
-        </ThemeProvider>
+            </TabBarVisibilityProvider>
+            <StatusBar style="auto" />
+          </ThemeProvider>
+        </LanguageProvider>
       </AuthProvider>
     </GestureHandlerRootView>
   );

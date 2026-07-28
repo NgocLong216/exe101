@@ -13,6 +13,7 @@ public class UserProfileResponse {
     private String name;
     private String email;
     private String avatar;
+    private String language;
     private String plan;
     private LocalDateTime planExpiresAt;
 }

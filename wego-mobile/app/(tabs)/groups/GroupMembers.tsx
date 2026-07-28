@@ -17,6 +17,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -54,6 +55,7 @@ function MemberRow({
   item: GroupMember;
   onKick: (uid: string, name: string) => void;
 }) {
+  const { t } = useLanguage();
   return (
     <View style={styles.memberRow}>
       <View style={styles.avatarWrapper}>
@@ -91,7 +93,7 @@ function MemberRow({
           }
         >
           <Text style={styles.kickText}>
-            Kick
+            {t('kick')}
           </Text>
         </TouchableOpacity>
       )}
@@ -102,6 +104,7 @@ function MemberRow({
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 
 export default function GroupMembersScreen() {
+  const { t } = useLanguage();
 
   const router = useRouter()
 
@@ -197,11 +200,11 @@ export default function GroupMembersScreen() {
       }
 
       Alert.alert(
-        "Success",
-        "You left the group",
+        t('success'),
+        t('leftGroup'),
         [
           {
-            text: "OK",
+            text: t('ok'),
             onPress: () =>
               router.replace("/(tabs)/groups"),
           },
@@ -211,8 +214,8 @@ export default function GroupMembersScreen() {
     } catch (error: any) {
 
       Alert.alert(
-        "Leave Failed",
-        error?.message || "Cannot leave group"
+        t('leaveFailed'),
+        error?.message || t('cannotLeave')
       );
 
       console.log(error);
@@ -221,15 +224,15 @@ export default function GroupMembersScreen() {
 
   const handleLeaveGroup = () => {
     Alert.alert(
-      "Leave Group",
-      "Are you sure you want to leave this group?",
+      t('leaveGroup'),
+      t('leaveConfirm'),
       [
         {
-          text: "Cancel",
+          text: t('cancel'),
           style: "cancel",
         },
         {
-          text: "Leave",
+          text: t('leave'),
           style: "destructive",
           onPress: leaveGroup,
         },
@@ -266,8 +269,8 @@ export default function GroupMembersScreen() {
       }
 
       Alert.alert(
-        "Success",
-        `${memberName} has been removed`
+        t('success'),
+        `${memberName}: ${t('memberRemoved')}`
       );
 
       fetchMembers();
@@ -275,8 +278,8 @@ export default function GroupMembersScreen() {
     } catch (error: any) {
 
       Alert.alert(
-        "Kick Failed",
-        error?.message || "Cannot remove member"
+        t('kickFailed'),
+        error?.message || t('cannotRemoveMember')
       );
 
       console.log(error);
@@ -289,15 +292,15 @@ export default function GroupMembersScreen() {
   ) => {
 
     Alert.alert(
-      "Remove Member",
-      `Remove ${memberName} from this group?`,
+      t('removeMember'),
+      `${memberName}: ${t('removeMemberConfirm')}`,
       [
         {
-          text: "Cancel",
+          text: t('cancel'),
           style: "cancel",
         },
         {
-          text: "Remove",
+          text: t('remove'),
           style: "destructive",
           onPress: () =>
             kickMember(firebaseUid, memberName),
@@ -374,13 +377,13 @@ export default function GroupMembersScreen() {
         firebaseUid,
       ]);
 
-      Alert.alert("Success", "Invitation sent");
+      Alert.alert(t('success'), t('invitationSent'));
 
     } catch (error: any) {
 
       Alert.alert(
-        "Invite Failed",
-        error?.message || "Cannot invite user"
+        t('inviteFailed'),
+        error?.message || t('cannotInvite')
       );
 
       console.log(error);
@@ -399,8 +402,8 @@ export default function GroupMembersScreen() {
       );
   
       Alert.alert(
-        "Success",
-        "Invite link copied"
+        t('success'),
+        t('inviteLinkCopied')
       );
   
     } catch (error) {
@@ -408,8 +411,8 @@ export default function GroupMembersScreen() {
       console.log(error);
   
       Alert.alert(
-        "Error",
-        "Cannot copy link"
+        t('error'),
+        t('cannotCopyLink')
       );
   
     }
@@ -418,15 +421,15 @@ export default function GroupMembersScreen() {
 
   const handleDeleteGroup = () => {
     Alert.alert(
-      'Delete Group',
-      'Are you sure you want to delete this group?',
+      t('deleteGroup'),
+      t('deleteGroupConfirm'),
       [
         {
-          text: 'Cancel',
+          text: t('cancel'),
           style: 'cancel',
         },
         {
-          text: 'Delete',
+          text: t('delete'),
           style: 'destructive',
           onPress: deleteGroup,
         },
@@ -440,7 +443,7 @@ export default function GroupMembersScreen() {
       const user = auth.currentUser;
 
       if (!user) {
-        Alert.alert('Error', 'User not logged in');
+        Alert.alert(t('error'), t('notLoggedIn'));
         return;
       }
 
@@ -464,11 +467,11 @@ export default function GroupMembersScreen() {
       }
 
       Alert.alert(
-        'Success',
-        'Group deleted successfully',
+        t('success'),
+        t('groupDeleted'),
         [
           {
-            text: 'OK',
+            text: t('ok'),
             onPress: () =>
               router.replace('/(tabs)/groups'),
           },
@@ -480,8 +483,8 @@ export default function GroupMembersScreen() {
       console.log('DELETE GROUP ERROR:', error);
 
       Alert.alert(
-        'Delete Failed',
-        error?.message || 'Cannot delete group'
+        t('deleteFailed'),
+        error?.message || t('cannotDeleteGroup')
       );
     }
   };
@@ -547,7 +550,7 @@ export default function GroupMembersScreen() {
           />
 
           <TextInput
-            placeholder="Search users..."
+            placeholder={t('searchUsers')}
             placeholderTextColor="#94A3B8"
             value={searchKeyword}
             onChangeText={(text) => {
@@ -564,7 +567,7 @@ export default function GroupMembersScreen() {
 
           {searchLoading && (
             <Text style={{ padding: 12 }}>
-              Searching...
+              {t('searching')}
             </Text>
           )}
 
@@ -600,7 +603,7 @@ export default function GroupMembersScreen() {
                 {invitedUsers.includes(user.firebaseUid) ? (
                   <View style={styles.invitedButton}>
                     <Text style={styles.invitedText}>
-                      Invited
+                      {t('invited')}
                     </Text>
                   </View>
                 ) : (
@@ -657,8 +660,8 @@ export default function GroupMembersScreen() {
           </View>
           <View style={styles.meetingTextWrap}>
             <View>
-              <Text style={styles.meetingLabelBlue}>PLAN WITH AI ASSISTANT</Text>
-              <Text style={styles.meetingValueBlue}>Find more with our chat bot</Text>
+              <Text style={styles.meetingLabelBlue}>{t('planWithAi')}</Text>
+              <Text style={styles.meetingValueBlue}>{t('findWithChatbot')}</Text>
             </View>
           </View>
           <ChevronRight />
@@ -684,16 +687,16 @@ export default function GroupMembersScreen() {
           <View style={styles.inviteIconCircle}>
             <UserPlus size={26} color="#94a3b8" strokeWidth={1.8} />
           </View>
-          <Text style={styles.inviteTitle}>Invite more friends</Text>
+          <Text style={styles.inviteTitle}>{t('inviteFriends')}</Text>
           <Text style={styles.inviteSubtitle}>
-            Share your group link so others can join the tracking
+            {t('inviteSubtitle')}
           </Text>
           <TouchableOpacity
             style={styles.copyLinkBtn}
             activeOpacity={0.8}
             onPress={handleCopyInvite}
           >
-            <Text style={styles.copyLinkText}>Copy Invite Link</Text>
+            <Text style={styles.copyLinkText}>{t('copyInviteLink')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -709,8 +712,8 @@ export default function GroupMembersScreen() {
         >
           <Text style={styles.deleteText}>
             {isHost
-              ? "Delete Group"
-              : "Leave Group"}
+              ? t('deleteGroup')
+              : t('leaveGroup')}
           </Text>
         </TouchableOpacity>
       </ScrollView>

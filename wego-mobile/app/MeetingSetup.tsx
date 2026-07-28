@@ -13,6 +13,7 @@ import {
   TouchableOpacity,
   View
 } from "react-native";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 const COLORS = {
   primary: "#22C55E",
@@ -28,18 +29,15 @@ const COLORS = {
 
 const DAYS_OF_WEEK = ["S", "M", "T", "W", "T", "F", "S"];
 
-function getMonthData(date: Date) {
+function getMonthData(date: Date, language: 'en' | 'vi' = 'en') {
   const year = date.getFullYear();
   const month = date.getMonth();
   const firstDay = new Date(year, month, 1);
   const lastDay = new Date(year, month + 1, 0);
   const startDay = firstDay.getDay();
   const totalDays = lastDay.getDate();
-  const monthNames = [
-    "January", "February", "March", "April", "May", "June",
-    "July", "August", "September", "October", "November", "December"
-  ];
-  return { year, month, totalDays, startDay, monthName: monthNames[month] };
+  const monthName = date.toLocaleDateString(language, { month: 'long' });
+  return { year, month, totalDays, startDay, monthName };
 }
 
 function buildCalendarGrid(date: Date) {
@@ -130,6 +128,7 @@ function TimeScroll({ value, onChange, options }: TimeScrollProps) {
 }
 
 export default function MeetingSetup() {
+  const { language, t } = useLanguage();
   const today = new Date();
   const [currentDate, setCurrentDate] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
@@ -156,7 +155,7 @@ export default function MeetingSetup() {
   );
 
   const calendarGrid = buildCalendarGrid(currentDate);
-  const monthData = getMonthData(currentDate);
+  const monthData = getMonthData(currentDate, language);
 
   const handlePrevMonth = () => {
     setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1));
@@ -198,12 +197,12 @@ export default function MeetingSetup() {
   const handleConfirm = async () => {
     try {
       if (!selectedDate) {
-        Alert.alert("Set Meeting Failed", "Please select a date");
+        Alert.alert(t('setMeetingFailed'), t('selectDateMessage'));
         return;
       }
 
       if (!selectedGroupId) {
-        Alert.alert("Set Meeting Failed", "Please select a group");
+        Alert.alert(t('setMeetingFailed'), t('selectGroupMessage'));
         return;
       }
 
@@ -226,7 +225,7 @@ export default function MeetingSetup() {
         pathname: "/(tabs)/schedule",
       });
     } catch (error) {
-      Alert.alert("Set Meeting Failed", "Failed to schedule meeting");
+      Alert.alert(t('setMeetingFailed'), t('scheduleMeetingFailed'));
     }
   };
 
@@ -241,7 +240,7 @@ export default function MeetingSetup() {
           setSelectedGroupId(groupData[0].id);
         }
       } catch {
-        Alert.alert("Groups Unavailable", "Failed to load your groups");
+        Alert.alert(t('groupsUnavailable'), t('loadGroupsFailed'));
       } finally {
         setGroupsLoaded(true);
       }
@@ -261,7 +260,7 @@ export default function MeetingSetup() {
           onPress={() => router.back()}>
           <ChevronLeft size={22} color={COLORS.text} strokeWidth={2.5} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Set Meeting Details</Text>
+        <Text style={styles.headerTitle}>{t('meetingDetails')}</Text>
       </View>
 
       <ScrollView
@@ -270,7 +269,7 @@ export default function MeetingSetup() {
       >
         {/* Meeting Point Card */}
         <View style={styles.card}>
-          <Text style={styles.sectionLabel}>MEETING POINT</Text>
+          <Text style={styles.sectionLabel}>{t('meetingPoint')}</Text>
           <View style={styles.meetingPointRow}>
             <View style={styles.meetingPointInfo}>
               <Text style={styles.meetingPointName}>{placeName}</Text>
@@ -291,7 +290,7 @@ export default function MeetingSetup() {
 
         {/* Select Group */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Select Group</Text>
+          <Text style={styles.sectionTitle}>{t('selectGroup')}</Text>
           <TouchableOpacity
             style={styles.dropdownButton}
             onPress={handleGroupSelectionPress}
@@ -305,8 +304,8 @@ export default function MeetingSetup() {
               <Text style={styles.dropdownText}>
                 {groups.find(g => g.id === selectedGroupId)?.title ??
                   (groupsLoaded && groups.length === 0
-                    ? "Create a group"
-                    : "Select a group")}
+                    ? t('createAGroup')
+                    : t('selectAGroup'))}
               </Text>
             </View>
             <ChevronDown
@@ -344,7 +343,7 @@ export default function MeetingSetup() {
               >
                 <Plus size={18} color={COLORS.primary} strokeWidth={2.5} />
                 <Text style={styles.createGroupItemText}>
-                  Create a new group
+                  {t('createNewGroupAction')}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -356,7 +355,7 @@ export default function MeetingSetup() {
         {/* Calendar */}
         <View style={styles.section}>
           <View style={styles.calendarHeader}>
-            <Text style={styles.sectionTitle}>Select Date</Text>
+            <Text style={styles.sectionTitle}>{t('selectDate')}</Text>
           </View>
 
           {/* Month Navigation */}
@@ -380,7 +379,7 @@ export default function MeetingSetup() {
 
           {/* Day headers */}
           <View style={styles.calendarRow}>
-            {DAYS_OF_WEEK.map((d, i) => (
+            {(language === 'vi' ? ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'] : DAYS_OF_WEEK).map((d, i) => (
               <View key={i} style={styles.calendarCell}>
                 <Text style={styles.dayHeader}>{d}</Text>
               </View>
@@ -436,7 +435,7 @@ export default function MeetingSetup() {
 
         {/* Time Picker */}
         <View style={styles.timePicker}>
-          <Text style={styles.sectionTitle}>Select Time</Text>
+          <Text style={styles.sectionTitle}>{t('selectTime')}</Text>
           <View style={styles.timePickerInner}>
             {/* Highlight bar */}
             {/* <View style={styles.timeHighlight} /> */}
@@ -462,10 +461,10 @@ export default function MeetingSetup() {
             style={styles.confirmButton}
             onPress={handleConfirm}
           >
-            <Text style={styles.confirmText}>Confirm Meeting</Text>
+            <Text style={styles.confirmText}>{t('confirmMeeting')}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.cancelButton} onPress={() => router.back()}>
-            <Text style={styles.cancelText}>Cancel</Text>
+            <Text style={styles.cancelText}>{t('cancel')}</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>

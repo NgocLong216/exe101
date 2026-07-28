@@ -9,6 +9,7 @@ import React, {
     useState
 } from "react";
 import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 export type PlaceDetail = {
     place_id: string;
@@ -59,6 +60,7 @@ type PlaceBottomSheetProps = {
 };
 
 const PlaceBottomSheet = forwardRef<PlaceBottomSheetRef, PlaceBottomSheetProps>(({ onOpen, onClose, isDirectionMode, lat, lng, placeName }, ref) => {
+    const { t } = useLanguage();
     const bottomSheetRef = useRef<BottomSheet>(null);
 
     const snapPoints = useMemo(() => ["30%"], []);
@@ -181,7 +183,7 @@ const PlaceBottomSheet = forwardRef<PlaceBottomSheetRef, PlaceBottomSheetProps>(
                                 onPress={handleStart}
                             >
                                 <Navigation size={20} color="#FFFFFF" strokeWidth={2.5} style={[styles.buttonIcon, { transform: [{ rotate: '45deg' }] }]} />
-                                <Text style={styles.actionButtonText}>Start</Text>
+                                <Text style={styles.actionButtonText}>{t('start')}</Text>
                             </TouchableOpacity>
                         ) : (
                             <TouchableOpacity
@@ -190,7 +192,7 @@ const PlaceBottomSheet = forwardRef<PlaceBottomSheetRef, PlaceBottomSheetProps>(
                                 onPress={handleSetMeetingPoint}
                             >
                                 <MapPinPlus size={20} color="#FFFFFF" strokeWidth={2.5} style={styles.buttonIcon} />
-                                <Text style={styles.actionButtonText}>Set Meeting Point</Text>
+                                <Text style={styles.actionButtonText}>{t('setMeetingPoint')}</Text>
                             </TouchableOpacity>
                         )}
                     </>

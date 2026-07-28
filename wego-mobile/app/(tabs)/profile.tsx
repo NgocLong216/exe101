@@ -10,6 +10,7 @@ import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { Href, router } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
+import { useLanguage } from '@/contexts/LanguageContext';
 import { ref, remove } from "firebase/database";
 import React, { useCallback, useEffect, useState } from 'react';
 import {
@@ -40,24 +41,51 @@ export default function SettingsScreen() {
   const [planExpiresAt, setPlanExpiresAt] = useState<string | null>(null);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const { user, logout, loading } = useAuth()
+  const { language, setLanguage, t } = useLanguage();
+
+  const saveLanguage = async (nextLanguage: 'en' | 'vi') => {
+    if (nextLanguage === language) return;
+    try {
+      await setLanguage(nextLanguage);
+    } catch (error) {
+      Alert.alert(
+        t('languageSaveFailed'),
+        error instanceof Error ? error.message : t('tryAgain'),
+      );
+    }
+  };
+
+  const chooseLanguage = () => {
+    Alert.alert(t('selectLanguage'), undefined, [
+      {
+        text: `English${language === 'en' ? ' ✓' : ''}`,
+        onPress: () => saveLanguage('en'),
+      },
+      {
+        text: `Tiếng Việt${language === 'vi' ? ' ✓' : ''}`,
+        onPress: () => saveLanguage('vi'),
+      },
+      { text: t('cancel'), style: 'cancel' },
+    ]);
+  };
 
   const confirmDeleteAccount = () => {
     Alert.alert(
-      'Delete account?',
-      'This permanently deletes your profile, Personal AI history, memberships, payments, and groups you own. This cannot be undone.',
+      t('deleteAccountTitle'),
+      t('deleteAccountMessage'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('cancel'), style: 'cancel' },
         {
-          text: 'Delete permanently',
+          text: t('deletePermanently'),
           style: 'destructive',
           onPress: () => {
             Alert.alert(
-              'Final confirmation',
-              'Are you absolutely sure you want to delete your WeGo account?',
+              t('finalConfirmation'),
+              t('finalConfirmationMessage'),
               [
-                { text: 'Keep account', style: 'cancel' },
+                { text: t('keepAccount'), style: 'cancel' },
                 {
-                  text: 'Yes, delete it',
+                  text: t('yesDelete'),
                   style: 'destructive',
                   onPress: async () => {
                     setDeletingAccount(true);
@@ -66,7 +94,7 @@ export default function SettingsScreen() {
                       await logout();
                       router.replace('/login');
                     } catch (error) {
-                      Alert.alert('Deletion failed', error instanceof Error ? error.message : 'Please try again.');
+                      Alert.alert(t('deletionFailed'), error instanceof Error ? error.message : t('tryAgain'));
                     } finally {
                       setDeletingAccount(false);
                     }
@@ -264,7 +292,7 @@ export default function SettingsScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Header */}
-        <Text style={styles.pageTitle}>Settings</Text>
+        <Text style={styles.pageTitle}>{t('settings')}</Text>
 
         {/* Profile Card */}
         <View style={styles.profileCard}>
@@ -285,25 +313,25 @@ export default function SettingsScreen() {
         </TouchableOpacity> */}
 
         {/* App Settings */}
-        <SectionLabel title="MEMBERSHIP" />
+        <SectionLabel title={t('membership')} />
         <View style={styles.card}>
           <RowItem
             icon="sparkles-outline"
-            label="Plan & Billing"
+            label={t('planBilling')}
             subtitle={isPlus
-              ? `WeGo Plus${planExpiresAt ? ` · expires ${new Date(planExpiresAt).toLocaleDateString()}` : ''}`
-              : 'Free plan'}
+              ? `WeGo Plus${planExpiresAt ? ` · ${t('expires')} ${new Date(planExpiresAt).toLocaleDateString(language)}` : ''}`
+              : t('freePlan')}
             rightElement={<Ionicons name="chevron-forward" size={18} color="#d1d5db" />}
             onPress={() => router.push('/UpdatePlan' as Href)}
           />
         </View>
 
         {/* App Settings */}
-        <SectionLabel title="APP SETTINGS" />
+        <SectionLabel title={t('appSettings')} />
         <View style={styles.card}>
           <RowItem
             icon="notifications-outline"
-            label="Push Notifications"
+            label={t('pushNotifications')}
             rightElement={
               <Switch
                 value={pushNotifications}
@@ -316,7 +344,7 @@ export default function SettingsScreen() {
           <View style={styles.divider} />
           <RowItem
             icon="location-outline"
-            label="Location Sharing"
+            label={t('locationSharing')}
             rightElement={
               <Switch
                 value={locationSharing}
@@ -329,31 +357,39 @@ export default function SettingsScreen() {
         </View>
 
         {/* Preferences */}
-        <SectionLabel title="PREFERENCES" />
+        <SectionLabel title={t('preferences')} />
         <View style={styles.card}>
           <RowItem
             icon="map-outline"
-            label="Map Style"
-            subtitle="Standard"
+            label={t('mapStyle')}
+            subtitle={t('standard')}
             rightElement={<Ionicons name="chevron-forward" size={18} color="#d1d5db" />}
             onPress={() => { }}
           />
           <View style={styles.divider} />
           <RowItem
             icon="speedometer-outline"
-            label="Unit System"
-            subtitle="Metric (km)"
+            label={t('unitSystem')}
+            subtitle={t('metric')}
             rightElement={<Ionicons name="chevron-forward" size={18} color="#d1d5db" />}
             onPress={() => { }}
+          />
+          <View style={styles.divider} />
+          <RowItem
+            icon="language-outline"
+            label={t('language')}
+            subtitle={language === 'vi' ? 'Tiếng Việt' : 'English'}
+            rightElement={<Ionicons name="chevron-forward" size={18} color="#d1d5db" />}
+            onPress={chooseLanguage}
           />
         </View>
 
         {/* Account & Privacy */}
-        <SectionLabel title="ACCOUNT & PRIVACY" />
+        <SectionLabel title={t('accountPrivacy')} />
         <View style={styles.card}>
           <RowItem
             icon="lock-closed-outline"
-            label="Privacy Policy"
+            label={t('privacyPolicy')}
             rightElement={<Ionicons name="open-outline" size={18} color="#d1d5db" />}
             onPress={() =>
               Linking.openURL(PRIVACY_POLICY_URL)
@@ -362,7 +398,7 @@ export default function SettingsScreen() {
           <View style={styles.divider} />
           <RowItem
             icon="document-text-outline"
-            label="Terms of Service"
+            label={t('termsOfService')}
             rightElement={<Ionicons name="open-outline" size={18} color="#d1d5db" />}
             onPress={() =>
               Linking.openURL(TERMS_OF_SERVICE_URL)
@@ -373,7 +409,7 @@ export default function SettingsScreen() {
         {/* Log Out */}
         <TouchableOpacity style={styles.logoutBtn} activeOpacity={0.85} onPress={logout} disabled={loading}>
           <Ionicons name="log-out-outline" size={18} color="#ef4444" />
-          <Text style={styles.logoutText}>Log Out</Text>
+          <Text style={styles.logoutText}>{t('logOut')}</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -386,7 +422,7 @@ export default function SettingsScreen() {
             ? <ActivityIndicator color="#b91c1c" />
             : <Ionicons name="trash-outline" size={18} color="#b91c1c" />}
           <Text style={styles.deleteAccountText}>
-            {deletingAccount ? 'Deleting account…' : 'Delete Account'}
+            {deletingAccount ? t('deletingAccount') : t('deleteAccount')}
           </Text>
         </TouchableOpacity>
 

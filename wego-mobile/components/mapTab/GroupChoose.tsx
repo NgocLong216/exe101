@@ -10,6 +10,7 @@ import {
   TouchableWithoutFeedback,
   View
 } from "react-native";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 type GroupChooseProps = {
   visible: boolean;
@@ -26,6 +27,7 @@ export default function GroupChoose({
   activeGroupId,
   onSelectGroup,
 }: GroupChooseProps) {
+  const { t } = useLanguage();
 
   const renderItem = ({ item }: { item: GroupResponse }) => {
     const isSelected = item.id === activeGroupId;
@@ -78,11 +80,11 @@ export default function GroupChoose({
               {/* Thanh gờ kéo nhỏ trên đầu Sheet */}
               <View style={styles.dragHandle} />
 
-              <Text style={styles.headerTitle}>Chuyển đổi nhóm hiển thị</Text>
+              <Text style={styles.headerTitle}>{t('switchGroup')}</Text>
 
               {groups.length === 0 ? (
                 <View style={styles.emptyContainer}>
-                  <Text style={styles.emptyText}>Bạn chưa tham gia nhóm nào.</Text>
+                  <Text style={styles.emptyText}>{t('noJoinedGroups')}</Text>
                 </View>
               ) : (
                 <FlatList

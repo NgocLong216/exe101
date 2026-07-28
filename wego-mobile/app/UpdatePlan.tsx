@@ -13,6 +13,7 @@ import {
   Platform, 
   StatusBar
 } from 'react-native';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 const GREEN = '#22c55e';
 const TEXT = '#111827';
@@ -44,6 +45,7 @@ const plans: {
 ];
 
 export default function UpdatePlanScreen() {
+  const { t } = useLanguage();
   const [selectedPlan, setSelectedPlan] = useState<PlanId>('plus');
   const [currentPlan, setCurrentPlan] = useState<PlanId>('free');
   const [planExpiresAt, setPlanExpiresAt] = useState<string | null>(null);
@@ -84,14 +86,14 @@ export default function UpdatePlanScreen() {
     <SafeAreaView style={styles.safe}>
       <View style={styles.header}>
         <TouchableOpacity
-          accessibilityLabel="Go back"
+          accessibilityLabel={t('goBack')}
           activeOpacity={0.7}
           onPress={() => router.back()}
           style={styles.backButton}
         >
           <Ionicons name="arrow-back" size={22} color={TEXT} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Update plan</Text>
+        <Text style={styles.headerTitle}>{t('updatePlan')}</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -99,11 +101,11 @@ export default function UpdatePlanScreen() {
         <View style={styles.heroIcon}>
           <Ionicons name="sparkles" size={28} color={GREEN} />
         </View>
-        <Text style={styles.title}>Choose the plan that fits you</Text>
+        <Text style={styles.title}>{t('choosePlan')}</Text>
         <Text style={styles.subtitle}>
           {currentPlan === 'plus'
-            ? `Your current plan is WeGo Plus${planExpiresAt ? ` until ${new Date(planExpiresAt).toLocaleDateString()}` : ''}.`
-            : 'Upgrade anytime. Your current plan is Free.'}
+            ? `${t('currentPlus')}${planExpiresAt ? ` ${t('expires')} ${new Date(planExpiresAt).toLocaleDateString()}` : ''}`
+            : t('upgradeAnytime')}
         </Text>
 
         <View style={styles.planList}>
@@ -120,18 +122,18 @@ export default function UpdatePlanScreen() {
               >
                 {isPlus ? (
                   <View style={styles.popularBadge}>
-                    <Text style={styles.popularText}>RECOMMENDED</Text>
+                    <Text style={styles.popularText}>{t('recommended')}</Text>
                   </View>
                 ) : null}
 
                 {plan.id === currentPlan ? (
-                  <Text style={styles.currentPlanText}>CURRENT PLAN</Text>
+                  <Text style={styles.currentPlanText}>{t('currentPlan')}</Text>
                 ) : null}
 
                 <View style={styles.planHeader}>
                   <View style={styles.planHeading}>
-                    <Text style={styles.planName}>{plan.name}</Text>
-                    <Text style={styles.planDescription}>{plan.description}</Text>
+                    <Text style={styles.planName}>{isPlus ? 'WeGo Plus' : t('free')}</Text>
+                    <Text style={styles.planDescription}>{isPlus ? t('plusDescription') : t('freeDescription')}</Text>
                   </View>
                   <View style={[styles.radio, isSelected && styles.radioSelected]}>
                     {isSelected ? <View style={styles.radioDot} /> : null}
@@ -140,11 +142,14 @@ export default function UpdatePlanScreen() {
 
                 <View style={styles.priceRow}>
                   <Text style={styles.price}>{plan.price}</Text>
-                  <Text style={styles.period}>{isPlus ? ' / 30 days' : ' forever'}</Text>
+                  <Text style={styles.period}>{isPlus ? t('perThirtyDays') : t('forever')}</Text>
                 </View>
 
                 <View style={styles.divider} />
-                {plan.features.map((feature) => (
+                {(isPlus
+                  ? [t('everythingFree'), t('personalizedAi')]
+                  : [t('createJoinGroups'), t('liveLocation'), t('sharedSchedules')]
+                ).map((feature) => (
                   <View key={feature} style={styles.featureRow}>
                     <Ionicons name="checkmark-circle" size={19} color={GREEN} />
                     <Text style={styles.featureText}>{feature}</Text>
@@ -157,11 +162,11 @@ export default function UpdatePlanScreen() {
 
         <TouchableOpacity activeOpacity={0.85} onPress={continueWithPlan} style={styles.continueButton}>
           <Text style={styles.continueText}>
-            {selectedPlan === 'plus' ? `Continue with ${selected.name}` : 'Keep Free plan'}
+            {selectedPlan === 'plus' ? t('continueWithPlus') : t('keepFree')}
           </Text>
           <Ionicons name="arrow-forward" size={19} color="#fff" />
         </TouchableOpacity>
-        <Text style={styles.footnote}>WeGo Plus is a one-time payment for 30 days and does not renew automatically.</Text>
+        <Text style={styles.footnote}>{t('planFootnote')}</Text>
       </ScrollView>
     </SafeAreaView>
   );

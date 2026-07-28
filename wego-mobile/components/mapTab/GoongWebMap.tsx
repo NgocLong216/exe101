@@ -28,6 +28,7 @@ import PlaceBottomSheet, {
 } from "./bottomSheet";
 import SearchBar, { SearchBarRef } from "./SearchBar";
 import { useTabBarVisibility } from "@/contexts/TabBarVisibility";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 const ICON_VISUAL_OFFSET = 0;
 const ROUTE_COLORS = ["#2563EB", "#EF4444", "#22C55E", "#F59E0B", "#A855F7", "#EC4899"];
@@ -122,6 +123,7 @@ type Props = {
 };
 
 export default function GoongWebMap({ latitude, longitude }: Props) {
+  const { t } = useLanguage();
   const { user } = useAuth();
   const currentUid = getAuth().currentUser?.uid;
   const webRef = useRef<WebView>(null);
@@ -812,7 +814,7 @@ export default function GoongWebMap({ latitude, longitude }: Props) {
         {!isDirectionMode && !isBottomSheetOpen && (
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Open personal AI chat"
+            accessibilityLabel={t('openPersonalAi')}
             style={styles.aiChatButton}
             onPress={() => router.push("/PersonalAiChat")}
           >

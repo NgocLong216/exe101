@@ -23,8 +23,10 @@ import {
 import {
   saveInviteCode
 } from "@/utils/deepLinkStorage";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 export default function InvitePage() {
+  const { t } = useLanguage();
 
   const { user } = useAuth();
 
@@ -64,8 +66,8 @@ export default function InvitePage() {
         );
 
         Alert.alert(
-          "Success",
-          "Joined group"
+          t('success'),
+          t('joinedGroup')
         );
 
         router.replace(
@@ -79,8 +81,8 @@ export default function InvitePage() {
         console.log(error);
 
         Alert.alert(
-          "Error",
-          "Cannot join group"
+          t('error'),
+          t('cannotJoinGroup')
         );
 
         router.replace(
@@ -95,7 +97,7 @@ export default function InvitePage() {
 
   },
 
-  [inviteCode, user]);
+  [inviteCode, user, t]);
 
   return (
 

@@ -18,6 +18,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -26,16 +27,16 @@ const GOONG_API_KEY_2 = process.env.EXPO_PUBLIC_GOONG_API_KEY_2
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function groupByDate(events: ScheduleResponse[]): Record<string, ScheduleResponse[]> {
+function groupByDate(events: ScheduleResponse[], language: 'en' | 'vi'): Record<string, ScheduleResponse[]> {
   return events.reduce<Record<string, ScheduleResponse[]>>((acc, event) => {
-    const label = formatDateLabel(event.meetingTime);
+    const label = formatDateLabel(event.meetingTime, language);
     if (!acc[label]) acc[label] = [];
     acc[label].push(event);
     return acc;
   }, {});
 }
 
-function formatDateLabel(meetingTime: string): string {
+function formatDateLabel(meetingTime: string, language: 'en' | 'vi'): string {
   const date = new Date(meetingTime);
   const today = new Date();
   const tomorrow = new Date();
@@ -44,16 +45,16 @@ function formatDateLabel(meetingTime: string): string {
   const isToday = date.toDateString() === today.toDateString();
   const isTomorrow = date.toDateString() === tomorrow.toDateString();
 
-  const formatted = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase();
+  const formatted = date.toLocaleDateString(language, { month: 'short', day: 'numeric' }).toUpperCase();
 
-  if (isToday) return `TODAY, ${formatted}`;
-  if (isTomorrow) return `TOMORROW, ${formatted}`;
+  if (isToday) return `${language === 'vi' ? 'HÔM NAY' : 'TODAY'}, ${formatted}`;
+  if (isTomorrow) return `${language === 'vi' ? 'NGÀY MAI' : 'TOMORROW'}, ${formatted}`;
   return formatted;
 }
 
-function formatTime(meetingTime: string): string {
+function formatTime(meetingTime: string, language: 'en' | 'vi'): string {
   const date = new Date(meetingTime);
-  return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+  return date.toLocaleTimeString(language, { hour: 'numeric', minute: '2-digit', hour12: language === 'en' });
 }
 
 // ─── Event Card ───────────────────────────────────────────────────────────────
@@ -67,6 +68,7 @@ function EventCard({
   onRefresh: () => Promise<void>;
   activeTab: string;
 }) {
+  const { language, t } = useLanguage();
   const router = useRouter();
   const [placeName, setPlaceName] = useState('');
   const isPast = new Date(event.meetingTime) < new Date();
@@ -98,7 +100,7 @@ function EventCard({
       <View style={styles.cardContent}>
         {/* Time + Group tag */}
         <View style={styles.cardMeta}>
-          <Text style={styles.cardTime}>{formatTime(event.meetingTime)}</Text>
+        <Text style={styles.cardTime}>{formatTime(event.meetingTime, language)}</Text>
           <View style={styles.groupTag}>
             <Text style={styles.groupTagText}>{event.groupTitle}</Text>
           </View>
@@ -158,7 +160,7 @@ function EventCard({
                   }
                 }}
               >
-                <Text style={styles.doneBtnText}>Done</Text>
+                <Text style={styles.doneBtnText}>{t('done')}</Text>
               </TouchableOpacity>
             )}
 
@@ -178,7 +180,7 @@ function EventCard({
                 })
               }
             >
-              <Text style={styles.detailsBtnText}>Details</Text>
+              <Text style={styles.detailsBtnText}>{t('details')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -219,6 +221,7 @@ function DateSection({
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 
 export default function ScheduleScreen() {
+  const { language, t } = useLanguage();
   const [activeTab, setActiveTab] = useState('Upcoming');
   const [schedules, setSchedules] = useState<ScheduleResponse[]>([]);
   const [loading, setLoading] = useState(true);
@@ -273,7 +276,7 @@ export default function ScheduleScreen() {
     return false;
   });
 
-  const grouped = groupByDate(filtered);
+  const grouped = groupByDate(filtered, language);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -289,7 +292,7 @@ export default function ScheduleScreen() {
             activeOpacity={0.7}
           >
             <Text style={[styles.tabLabel, activeTab === tab && styles.tabLabelActive]}>
-              {tab}
+              {tab === 'Upcoming' ? t('upcoming') : tab === 'Past' ? t('past') : t('invites')}
             </Text>
             {activeTab === tab && <View style={styles.tabIndicator} />}
           </TouchableOpacity>
@@ -317,7 +320,7 @@ export default function ScheduleScreen() {
           </View>
         ) : Object.keys(grouped).length === 0 ? (
           <View style={styles.emptyState}>
-            <Text style={styles.emptyText}>No {activeTab.toLowerCase()} events</Text>
+            <Text style={styles.emptyText}>{t('noEvents')}</Text>
           </View>
         ) : (
           Object.entries(grouped).map(([date, events]) => (

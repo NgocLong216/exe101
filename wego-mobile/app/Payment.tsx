@@ -4,12 +4,14 @@ import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View, StatusBar, Platform } from 'react-native';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 const VIETQR = '#0068ff';
 const TEXT = '#111827';
 const MUTED = '#6b7280';
 
 export default function PaymentScreen() {
+  const { t } = useLanguage();
   const params = useLocalSearchParams<{ plan?: string; orderId?: string; orderCode?: string; resultCode?: string }>();
   const [paying, setPaying] = useState(false);
   const plan = params.plan || 'WeGo Plus';
@@ -28,17 +30,17 @@ export default function PaymentScreen() {
       for (let attempt = 0; attempt < 5; attempt += 1) {
         const status = await getPayosPaymentStatus(orderId);
         if (status === 'PAID') {
-          Alert.alert('Payment successful', 'Your WeGo Plus payment has been confirmed.', [
-            { text: 'Done', onPress: () => router.replace('/(tabs)/profile') },
+          Alert.alert(t('paymentSuccessful'), t('paymentConfirmed'), [
+            { text: t('done'), onPress: () => router.replace('/(tabs)/profile') },
           ]);
           return;
         }
         if (status === 'FAILED') throw new Error('The VietQR payment was not completed.');
         await new Promise((resolve) => setTimeout(resolve, 1500));
       }
-      Alert.alert('Payment processing', 'payOS is confirming your bank transfer. Please check again in a few minutes.');
+      Alert.alert(t('paymentProcessing'), t('paymentProcessingMessage'));
     } catch (error) {
-      Alert.alert('Payment not completed', error instanceof Error ? error.message : 'Please try again.');
+      Alert.alert(t('paymentIncomplete'), error instanceof Error ? error.message : t('tryAgain'));
     } finally {
       setPaying(false);
     }
@@ -52,7 +54,7 @@ export default function PaymentScreen() {
       await WebBrowser.openAuthSessionAsync(payment.checkoutUrl, 'myapp://payment-result');
       await finishPayment(payment.orderCode);
     } catch (error) {
-      Alert.alert('Unable to start payment', error instanceof Error ? error.message : 'Please try again.');
+      Alert.alert(t('unableStartPayment'), error instanceof Error ? error.message : t('tryAgain'));
     } finally {
       setPaying(false);
     }
@@ -61,35 +63,35 @@ export default function PaymentScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.header}>
-        <TouchableOpacity accessibilityLabel="Go back" onPress={() => router.back()} style={styles.backButton}>
+        <TouchableOpacity accessibilityLabel={t('goBack')} onPress={() => router.back()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={22} color={TEXT} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Pay with VietQR</Text><View style={styles.headerSpacer} />
+        <Text style={styles.headerTitle}>{t('payWithVietQr')}</Text><View style={styles.headerSpacer} />
       </View>
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.logo}><Ionicons name="qr-code" size={38} color="#fff" /></View>
-        <Text style={styles.title}>Complete your payment</Text>
-        <Text style={styles.subtitle}>Open payOS, scan the VietQR code with your banking app, and complete the transfer.</Text>
+        <Text style={styles.title}>{t('completePayment')}</Text>
+        <Text style={styles.subtitle}>{t('paymentSubtitle')}</Text>
 
-        <Text style={styles.sectionLabel}>ORDER SUMMARY</Text>
+        <Text style={styles.sectionLabel}>{t('orderSummary')}</Text>
         <View style={styles.card}>
-          <View style={styles.row}><Text style={styles.label}>Plan</Text><Text style={styles.value}>{plan}</Text></View>
-          <View style={styles.row}><Text style={styles.label}>Access</Text><Text style={styles.value}>30 days</Text></View>
+          <View style={styles.row}><Text style={styles.label}>{t('plan')}</Text><Text style={styles.value}>{plan}</Text></View>
+          <View style={styles.row}><Text style={styles.label}>{t('access')}</Text><Text style={styles.value}>{t('thirtyDays')}</Text></View>
           <View style={styles.divider} />
-          <View style={styles.row}><Text style={styles.totalLabel}>Total</Text><Text style={styles.total}>{price}</Text></View>
+          <View style={styles.row}><Text style={styles.totalLabel}>{t('total')}</Text><Text style={styles.total}>{price}</Text></View>
         </View>
 
         <View style={styles.momoCard}>
           <View style={styles.wallet}><Ionicons name="business" size={25} color={VIETQR} /></View>
-          <View style={{ flex: 1 }}><Text style={styles.methodTitle}>VietQR via payOS</Text><Text style={styles.methodText}>Transfer from any supported banking app</Text></View>
+          <View style={{ flex: 1 }}><Text style={styles.methodTitle}>VietQR via payOS</Text><Text style={styles.methodText}>{t('transferAnyBank')}</Text></View>
           <Ionicons name="checkmark-circle" size={24} color={VIETQR} />
         </View>
 
-        <View style={styles.secure}><Ionicons name="shield-checkmark" size={17} color={MUTED} /><Text style={styles.secureText}>Your transaction is securely verified by payOS.</Text></View>
+        <View style={styles.secure}><Ionicons name="shield-checkmark" size={17} color={MUTED} /><Text style={styles.secureText}>{t('securePayment')}</Text></View>
         <TouchableOpacity disabled={paying} onPress={payWithVietQR} style={[styles.payButton, paying && styles.disabled]}>
           {paying ? <ActivityIndicator color="#fff" /> : <><Ionicons name="open-outline" size={18} color="#fff" /><Text style={styles.payText}>Pay {price}</Text></>}
         </TouchableOpacity>
-        <Text style={styles.terms}>By continuing, you agree to the WeGo Terms of Service.</Text>
+        <Text style={styles.terms}>{t('paymentTerms')}</Text>
       </ScrollView>
     </SafeAreaView>
   );

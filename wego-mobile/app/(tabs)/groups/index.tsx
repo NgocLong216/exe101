@@ -16,6 +16,7 @@ import {
 import LoadingIcon from '../../../components/loadingScreen/LoadingIcon';
 // 👇 chỉnh lại path này cho đúng với vị trí thật của groupAPI.ts trong project của bạn
 import { getUserGroups, GroupResponse } from '../../../apis/groupAPI';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 const GREEN = process.env.EXPO_PUBLIC_GREEN_MAIN
 
@@ -48,6 +49,7 @@ function mapGroupResponse(g: GroupResponse): Group {
 }
 
 function GroupItem({ item, onPress }: { item: Group; onPress: () => void }) {
+    const { t } = useLanguage();
     return (
         <TouchableOpacity style={styles.groupItem} activeOpacity={0.7} onPress={onPress}>
             <View style={styles.avatarWrapper}>
@@ -65,7 +67,7 @@ function GroupItem({ item, onPress }: { item: Group; onPress: () => void }) {
             <View style={styles.groupInfo}>
                 <Text style={styles.groupName}>{item.name}</Text>
                 <View style={styles.metaRow}>
-                    <Text style={styles.memberCount}>{item.members} members</Text>
+                    <Text style={styles.memberCount}>{item.members} {t('members').toLowerCase()}</Text>
                     <Text style={styles.dot}> • </Text>
                     <Text
                         style={[
@@ -84,6 +86,7 @@ function GroupItem({ item, onPress }: { item: Group; onPress: () => void }) {
 }
 
 export default function GroupsScreen() {
+    const { t } = useLanguage();
     const [query, setQuery] = useState('');
     const [groups, setGroups] = useState<Group[]>([]);
     const [loading, setLoading] = useState(false);
@@ -133,7 +136,7 @@ export default function GroupsScreen() {
 
             {/* Header */}
             <View style={styles.header}>
-                <Text style={styles.headerTitle}>Groups</Text>
+                <Text style={styles.headerTitle}>{t('groupsTitle')}</Text>
                 <View style={styles.headerActions}>
                     <TouchableOpacity
                         style={styles.iconBtn}
@@ -162,7 +165,7 @@ export default function GroupsScreen() {
                     <Search size={16} color="#94a3b8" strokeWidth={2} style={styles.searchIcon} />
                     <TextInput
                         style={styles.searchInput}
-                        placeholder="Search your groups"
+                        placeholder={t('searchGroups')}
                         placeholderTextColor="#94a3b8"
                         value={query}
                         onChangeText={setQuery}
@@ -210,7 +213,7 @@ export default function GroupsScreen() {
                     }
                     ListEmptyComponent={
                         <View style={styles.emptyContainer}>
-                            <Text style={styles.emptyText}>No groups found</Text>
+                            <Text style={styles.emptyText}>{t('noGroups')}</Text>
                         </View>
                     }
                 />

@@ -17,7 +17,9 @@ import {
     TouchableOpacity,
     View
 } from 'react-native';
+import { useLanguage } from '@/contexts/LanguageContext';
 export default function CreateGroupScreen() {
+    const { t } = useLanguage();
     const [groupName, setGroupName] = useState('');
     const [groupDescription, setGroupDescription] = useState('');
     const router = useRouter();
@@ -29,7 +31,7 @@ export default function CreateGroupScreen() {
         try {
 
             if (!groupName.trim()) {
-                Alert.alert("Create Failed", "Please enter group name");
+                Alert.alert(t('createFailed'), t('enterGroupName'));
                 return;
             }
 
@@ -38,7 +40,7 @@ export default function CreateGroupScreen() {
             const user = getAuth().currentUser;
 
             if (!user) {
-                Alert.alert("Error", "User not logged in");
+                Alert.alert(t('error'), t('notLoggedIn'));
                 return;
             }
 
@@ -80,7 +82,7 @@ export default function CreateGroupScreen() {
 
             const data = await response.json();
 
-            Alert.alert("Success", "Create group success");
+            Alert.alert(t('success'), t('groupCreated'));
 
             router.dismissTo({
                 pathname: '/(tabs)/groups',
@@ -88,7 +90,7 @@ export default function CreateGroupScreen() {
 
         } catch (error) {
 
-            Alert.alert("Error", "Create group failed");
+            Alert.alert(t('error'), t('groupCreateFailed'));
 
         } finally {
             setLoading(false);
@@ -130,7 +132,7 @@ export default function CreateGroupScreen() {
                         <ArrowLeft size={24} color="#1E293B" />
                     </TouchableOpacity>
 
-                    <Text style={styles.headerTitle}>Create New Group</Text>
+                    <Text style={styles.headerTitle}>{t('createNewGroup')}</Text>
                     <View style={{ width: 32 }} />
                 </View>
 
@@ -170,7 +172,7 @@ export default function CreateGroupScreen() {
 
                         <TouchableOpacity onPress={pickImage}>
                             <Text style={styles.uploadText}>
-                                Upload Group Photo
+                                {t('uploadPhoto')}
                             </Text>
                         </TouchableOpacity>
                     </View>
@@ -179,10 +181,10 @@ export default function CreateGroupScreen() {
                     <View style={styles.form}>
                         {/* Input: Group Name */}
                         <View style={styles.inputGroup}>
-                            <Text style={styles.label}>Group Name</Text>
+                            <Text style={styles.label}>{t('groupName')}</Text>
                             <TextInput
                                 style={styles.input}
-                                placeholder="e.g., Weekend Hikers"
+                                placeholder={t('groupNameExample')}
                                 placeholderTextColor="#94A3B8"
                                 value={groupName}
                                 onChangeText={setGroupName}
@@ -191,10 +193,10 @@ export default function CreateGroupScreen() {
 
                         {/* Input: Group Description */}
                         <View style={styles.inputGroup}>
-                            <Text style={styles.label}>Group Description</Text>
+                            <Text style={styles.label}>{t('groupDescription')}</Text>
                             <TextInput
                                 style={[styles.input, styles.textArea]}
-                                placeholder="What is this group for?"
+                                placeholder={t('groupDescriptionHint')}
                                 placeholderTextColor="#94A3B8"
                                 multiline={true}
                                 numberOfLines={5}
@@ -215,7 +217,7 @@ export default function CreateGroupScreen() {
                         disabled={loading}
                     >
                         <Text style={styles.createButtonText}>
-                            {loading ? "Creating..." : "Create Group"}
+                            {loading ? t('creating') : t('createGroup')}
                         </Text>
                     </TouchableOpacity>
                 </View>

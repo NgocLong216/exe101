@@ -21,6 +21,7 @@ import {
 import { db } from "@/firebase";
 import AiMessageContent from "@/components/AiMessageContent";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 type ChatMessage = {
   id: string;
@@ -40,6 +41,7 @@ type ChatMessage = {
 const PERSONAL_SESSION_ID = "personal";
 
 export default function PersonalAiChat() {
+  const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -177,7 +179,7 @@ export default function PersonalAiChat() {
           <View style={styles.aiAvatar}><Sparkles size={22} color="#FFFFFF" /></View>
           <View style={styles.headerCopy}>
             <Text style={styles.title}>WeGo AI</Text>
-            <Text style={styles.subtitle}>Your personal travel assistant</Text>
+            <Text style={styles.subtitle}>{t('personalAssistant')}</Text>
           </View>
         </View>
 
@@ -190,8 +192,8 @@ export default function PersonalAiChat() {
           {messages.length === 0 && (
             <View style={styles.welcome}>
               <View style={styles.welcomeIcon}><Bot size={34} color="#12C957" /></View>
-              <Text style={styles.welcomeTitle}>Where should we go?</Text>
-              <Text style={styles.welcomeText}>Ask for places, food, routes, or ideas for your next trip.</Text>
+              <Text style={styles.welcomeTitle}>{t('whereToGo')}</Text>
+              <Text style={styles.welcomeText}>{t('aiWelcome')}</Text>
             </View>
           )}
 
@@ -229,7 +231,7 @@ export default function PersonalAiChat() {
                       <Text style={styles.placeName}>{place.name}</Text>
                       {!!place.address && <Text style={styles.placeAddress}>{place.address}</Text>}
                       {place.lat != null && place.lng != null && (
-                        <Text style={styles.placeLink}>Tap to view details →</Text>
+                        <Text style={styles.placeLink}>{t('tapForDetails')}</Text>
                       )}
                     </View>
                   </TouchableOpacity>
@@ -241,7 +243,7 @@ export default function PersonalAiChat() {
           {thinking && (
             <View style={styles.thinkingBubble}>
               <ActivityIndicator size="small" color="#12C957" />
-              <Text style={styles.thinkingText}>WeGo AI is thinking…</Text>
+              <Text style={styles.thinkingText}>{t('aiThinking')}</Text>
             </View>
           )}
         </ScrollView>
@@ -257,7 +259,7 @@ export default function PersonalAiChat() {
             value={input}
             onChangeText={setInput}
             editable={!thinking}
-            placeholder={thinking ? "Please wait for WeGo AI…" : "Ask WeGo AI anything…"}
+            placeholder={thinking ? t('waitForAi') : t('askAi')}
             placeholderTextColor="#94A3B8"
             style={styles.input}
             multiline

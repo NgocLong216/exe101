@@ -11,6 +11,7 @@ import {
     View
 } from "react-native";
 import type { PlaceDetail } from "./bottomSheet";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 const GOONG_API_KEY = process.env.EXPO_PUBLIC_GOONG_API_KEY_2;
 const NEARBY_RADIUS_KM = 10;
@@ -31,6 +32,7 @@ const SearchBar = forwardRef<SearchBarRef, Props>(function SearchBar(
     { onSelectLocation, onFocusChange, latitude, longitude },
     ref
 ) {
+    const { t } = useLanguage();
     const [query, setQuery] = useState("");
     const [results, setResults] = useState([]);
     const [lastSelect, setLastSelect] = useState("");
@@ -154,7 +156,7 @@ const SearchBar = forwardRef<SearchBarRef, Props>(function SearchBar(
                 <Search />
                 <TextInput
                     ref={inputRef}
-                    placeholder="Search location or nearby..."
+                    placeholder={t('searchLocation')}
                     placeholderTextColor="#94A3B8"
                     value={query}
                     onChangeText={setQuery}
@@ -185,8 +187,8 @@ const SearchBar = forwardRef<SearchBarRef, Props>(function SearchBar(
                             <MapPin size={18} color="#2563EB" />
                         </View>
                         <View>
-                            <Text style={styles.nearbyTitle}>Tìm địa điểm gần đây</Text>
-                            <Text style={styles.nearbySubtitle}>Trong bán kính {NEARBY_RADIUS_KM} km</Text>
+                            <Text style={styles.nearbyTitle}>{t('nearbyPlaces')}</Text>
+                            <Text style={styles.nearbySubtitle}>{t('withinRadius')}</Text>
                         </View>
                     </TouchableOpacity>
                 </View>
