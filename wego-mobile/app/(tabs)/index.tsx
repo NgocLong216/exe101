@@ -13,21 +13,23 @@ import {
 import { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { ImageWidgetSource, getWidgetInfo, requestWidgetUpdate } from 'react-native-android-widget';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 const GOONG_API_KEY = process.env.EXPO_PUBLIC_GOONG_API_KEY_2 || '';
 const WIDGET_NAME = "Map";
 const WIDGET_UPDATE_INTERVAL_MS = 30_000;
 
-const requestPermission = async () => {
+const requestPermission = async (permissionMessage: string) => {
   const { status } = await Location.requestForegroundPermissionsAsync();
   if (status !== "granted") {
-    alert("Cần quyền truy cập vị trí");
+    alert(permissionMessage);
     return false;
   }
   return true;
 };
 
 export default function HomeScreen() {
+  const { t } = useLanguage();
   const [userLocation, setUserLocation] = useState<LocationResult | null>(null);
   const [initializing, setInitializing] = useState(true);
   const [isLocationSharingEnabled, setIsLocationSharingEnabled] = useState(true);
@@ -152,12 +154,12 @@ export default function HomeScreen() {
         }
   
         setIsLocationSharingEnabled(true);
-        const ok = await requestPermission();
+        const ok = await requestPermission(t('locationPermissionRequired'));
         if (cancelled) return;
   
         if (!ok) {
           setUserLocation(null);
-          setLocationError("Location permission is not granted");
+          setLocationError(t('locationPermissionDenied'));
           setInitializing(false);
           return;
         }
@@ -172,7 +174,7 @@ export default function HomeScreen() {
         } catch (error) {
           if (cancelled) return;
           console.log("Location tracking error:", error);
-          setLocationError("Unable to get your current location");
+          setLocationError(t('locationUnavailable'));
           setInitializing(false);
         }
       };
@@ -183,7 +185,7 @@ export default function HomeScreen() {
         cancelled = true;
         cleanupFn?.();
       };
-    }, [startTracking])
+    }, [startTracking, t])
   );
 
   if (initializing) {
@@ -205,7 +207,7 @@ export default function HomeScreen() {
         justifyContent: "center",
         alignItems: "center",
       }}>
-        <Text>Location sharing is disabled</Text>
+        <Text>{t('locationDisabled')}</Text>
       </View>
     );
   }
@@ -230,7 +232,7 @@ export default function HomeScreen() {
         alignItems: "center",
       }}>
         <ActivityIndicator size="large" />
-        <Text>Getting your current location...</Text>
+        <Text>{t('gettingLocation')}</Text>
       </View>
     );
   }

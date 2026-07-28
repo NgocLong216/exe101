@@ -24,6 +24,9 @@ public class User {
     private String name;
     private String avatar;
 
+    @Column(nullable = false, length = 2, columnDefinition = "varchar(2) default 'en'")
+    private String language = "en";
+
     @Column(name = "fcm_token")
     private String fcmToken;
 

@@ -13,8 +13,10 @@ import {
 import { router } from 'expo-router';
 import { auth } from '../firebase';
 import { registerForPushNotifications } from '../utils/notification';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 export default function LoginScreen() {
+  const { t } = useLanguage();
 
   // INIT GOOGLE SIGNIN
   useEffect(() => {
@@ -210,7 +212,7 @@ export default function LoginScreen() {
                 </View>
 
                 <Text style={styles.googleText}>
-                  Continue with Google
+                  {t('continueWithGoogle')}
                 </Text>
               </TouchableOpacity>
 
@@ -218,10 +220,10 @@ export default function LoginScreen() {
 
             {/* Terms */}
             <Text style={styles.terms}>
-              By signing in, you agree to our{'\n'}
-              <Text style={styles.termsLink}>Terms of Service</Text>
-              <Text style={styles.termsGray}> and </Text>
-              <Text style={styles.termsLink}>Privacy Policy</Text>
+              {t('agreementPrefix')}{'\n'}
+              <Text style={styles.termsLink}>{t('termsOfService')}</Text>
+              <Text style={styles.termsGray}>{t('and')}</Text>
+              <Text style={styles.termsLink}>{t('privacyPolicy')}</Text>
             </Text>
 
           </BlurView>

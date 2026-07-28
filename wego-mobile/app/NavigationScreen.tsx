@@ -13,6 +13,7 @@ import {
     View,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 // ─── Maneuver helpers ─────────────────────────────────────────────────────────
 
@@ -89,6 +90,7 @@ function getDistance(lat1: number, lon1: number, lat2: number, lon2: number): nu
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function NavigationScreen() {
+    const { t } = useLanguage();
     const router = useRouter();
     const { lat, lng, placeName } = useLocalSearchParams<{
         lat: string;
@@ -418,23 +420,23 @@ export default function NavigationScreen() {
                         {/* Duration */}
                         <View style={styles.statBlock}>
                             <Text style={styles.statValue}>{formatDuration(remainingDuration)}</Text>
-                            <Text style={styles.statLabel}>Thời gian</Text>
+                            <Text style={styles.statLabel}>{t('travelTime')}</Text>
                         </View>
                         <View style={styles.divider} />
                         {/* Distance */}
                         <View style={styles.statBlock}>
                             <Text style={styles.statValue}>{formatDistance(remainingDistance)}</Text>
-                            <Text style={styles.statLabel}>Khoảng cách</Text>
+                            <Text style={styles.statLabel}>{t('distance')}</Text>
                         </View>
                         <View style={styles.divider} />
                         {/* ETA */}
                         <View style={styles.statBlock}>
                             <Text style={styles.statValue}>{getETA(remainingDuration)}</Text>
-                            <Text style={styles.statLabel}>Đến nơi lúc</Text>
+                            <Text style={styles.statLabel}>{t('arrivalTime')}</Text>
                         </View>
                     </View>
                 )}
-                <Text style={styles.destName} numberOfLines={1}>{placeName ?? 'Điểm đến'}</Text>
+                <Text style={styles.destName} numberOfLines={1}>{placeName ?? t('destination')}</Text>
             </View>
         </View>
     );

@@ -14,6 +14,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 type ChecklistItem = {
   id: string;
@@ -22,6 +23,7 @@ type ChecklistItem = {
 };
 
 export default function GroupAiChecklist() {
+  const { t } = useLanguage();
   const {
     groupId,
     groupName,
@@ -143,7 +145,7 @@ export default function GroupAiChecklist() {
 
           <View style={styles.groupInfo}>
             <Text style={styles.groupName}>
-              AI Checklist
+              {t('aiChecklist')}
             </Text>
 
             <Text style={styles.groupSub}>
@@ -186,7 +188,7 @@ export default function GroupAiChecklist() {
               <View style={styles.dateTagContainer}>
                 <View style={styles.dateTag}>
                   <Text style={styles.dateTagText}>
-                    AI GENERATED
+                    {t('aiGenerated')}
                   </Text>
                 </View>
               </View>
@@ -197,18 +199,18 @@ export default function GroupAiChecklist() {
 
                   <View style={styles.tag}>
                     <Text style={styles.tagText}>
-                      CHECKLIST
+                      {t('checklist')}
                     </Text>
                   </View>
 
                   <Text style={styles.requestText}>
-                    {items.length} items
+                    {items.length} {t('items')}
                   </Text>
 
                 </View>
 
                 <Text style={styles.title}>
-                  Suggested itinerary
+                  {t('suggestedItinerary')}
                 </Text>
 
                 <View style={{ marginTop: 10 }}>
@@ -277,7 +279,7 @@ export default function GroupAiChecklist() {
                     />
 
                     <Text style={styles.sendBtnText}>
-                      Send To AI
+                      {t('sendToAi')}
                     </Text>
                   </>
 

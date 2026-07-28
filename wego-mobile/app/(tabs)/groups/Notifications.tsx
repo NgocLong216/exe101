@@ -14,6 +14,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 // Định nghĩa kiểu dữ liệu cho Notification
 type NotificationItem = {
@@ -27,6 +28,7 @@ type NotificationItem = {
 };
 
 export default function NotificationsScreen() {
+  const { t } = useLanguage();
   const [notifications, setNotifications] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -203,9 +205,9 @@ export default function NotificationsScreen() {
           activeOpacity={0.7}>
           <ArrowLeft size={24} color="#1E293B" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Notifications</Text>
+        <Text style={styles.headerTitle}>{t('notifications')}</Text>
         <TouchableOpacity>
-          <Text style={styles.markAllText}>Mark all as read</Text>
+          <Text style={styles.markAllText}>{t('markAllRead')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -228,11 +230,11 @@ export default function NotificationsScreen() {
           }
         >
           {/* Section Title */}
-          <Text style={styles.sectionTitle}>TODAY</Text>
+          <Text style={styles.sectionTitle}>{t('today')}</Text>
 
           {notifications.length === 0 ? (
             <View style={styles.emptyState}>
-              <Text style={styles.emptyText}>No notifications</Text>
+              <Text style={styles.emptyText}>{t('noNotifications')}</Text>
             </View>
           ) : (
             /* List thông báo */
@@ -259,16 +261,16 @@ export default function NotificationsScreen() {
 
                     <View style={styles.cardHeader}>
                       <Text style={styles.cardTitle}>
-                        Group Invitation
+                        {t('groupInvitation')}
                       </Text>
 
                       <Text style={styles.timeText}>
-                        Pending
+                        {t('pending')}
                       </Text>
                     </View>
 
                     <Text style={styles.descText}>
-                      You have been invited to join{" "}
+                      {t('invitedToJoin')}{" "}
                       <Text style={styles.highlightText}>
                         {item.groupTitle}
                       </Text>
@@ -291,7 +293,7 @@ export default function NotificationsScreen() {
                             styles.btnTextAccept
                           }
                         >
-                          Accept
+                          {t('accept')}
                         </Text>
                       </TouchableOpacity>
 
@@ -311,7 +313,7 @@ export default function NotificationsScreen() {
                             styles.btnTextDecline
                           }
                         >
-                          Decline
+                          {t('decline')}
                         </Text>
                       </TouchableOpacity>
                     </View>

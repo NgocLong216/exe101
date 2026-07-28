@@ -170,4 +170,16 @@ public class UserController {
 
         return ResponseEntity.ok().build();
     }
+
+    @PatchMapping("/language")
+    public ResponseEntity<?> updateLanguage(
+            @Valid @RequestBody UpdateLanguageRequest request,
+            Authentication authentication
+    ) {
+        String language = userService.updateLanguage(
+                authentication.getName(),
+                request.getLanguage()
+        );
+        return ResponseEntity.ok(Map.of("language", language));
+    }
 }

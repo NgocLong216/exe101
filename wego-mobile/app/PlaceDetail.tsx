@@ -14,6 +14,7 @@ import {
     View
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const SERPAPI_KEY = process.env.EXPO_PUBLIC_SERPAPI_KEY;
@@ -65,6 +66,7 @@ interface PlaceData {
 }
 
 export default function PlaceDetailScreen() {
+    const { t } = useLanguage();
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const {
@@ -113,17 +115,17 @@ export default function PlaceDetailScreen() {
                     setPlaceData(data.place_results);
                 }
                 else {
-                    setError('No place data found');
+                    setError(t('noPlaceData'));
                 }
             } catch (err) {
-                setError('Failed to fetch place data');
+                setError(t('placeLoadFailed'));
             } finally {
                 setLoading(false);
             }
         };
 
         fetchPlaceData();
-    }, [placeName, lat, lng]);
+    }, [placeName, lat, lng, t]);
 
     // Pick best available photo
     const coverImageUri =
@@ -225,7 +227,7 @@ export default function PlaceDetailScreen() {
                     {loading ? (
                         <View style={styles.loadingContainer}>
                             <ActivityIndicator size="large" color="#00E676" />
-                            <Text style={styles.loadingText}>Loading place details...</Text>
+                            <Text style={styles.loadingText}>{t('loadingPlace')}</Text>
                         </View>
                     ) : error ? (
                         <View style={styles.errorContainer}>
@@ -276,14 +278,14 @@ export default function PlaceDetailScreen() {
                                     <View style={styles.featureIconWrapper}>
                                         <Coffee size={20} color="#00E676" />
                                     </View>
-                                    <Text style={styles.featureLabel}>ATMOSPHERE</Text>
+                                    <Text style={styles.featureLabel}>{t('atmosphere')}</Text>
                                     <Text style={styles.featureValue}>{atmosphere}</Text>
                                 </View>
                                 <View style={styles.featureCard}>
                                     <View style={styles.featureIconWrapper}>
                                         <Wifi size={20} color="#00E676" />
                                     </View>
-                                    <Text style={styles.featureLabel}>Amenities</Text>
+                                    <Text style={styles.featureLabel}>{t('amenities')}</Text>
                                     <Text style={styles.featureValue}>{amenities}</Text>
                                 </View>
                             </View>
@@ -295,7 +297,7 @@ export default function PlaceDetailScreen() {
                                     <View style={styles.reviewContainer}>
 
                                         <Text style={styles.reviewTitle}>
-                                            Review Summary
+                                            {t('reviewSummary')}
                                         </Text>
 
                                         <View style={styles.reviewContent}>
@@ -354,7 +356,7 @@ export default function PlaceDetailScreen() {
                                                     ))}
                                                 </View>
                                                 <Text style={styles.reviewCount}>
-                                                    {totalReviews.toLocaleString()} reviews
+                                                    {totalReviews.toLocaleString()} {t('reviews')}
                                                 </Text>
 
                                             </View>
@@ -368,7 +370,7 @@ export default function PlaceDetailScreen() {
                                             <View style={styles.topicContainer}>
 
                                                 <Text style={styles.sectionTitle}>
-                                                    People often mention
+                                                    {t('peopleMention')}
                                                 </Text>
 
                                                 <View style={styles.topicWrapper}>
@@ -403,7 +405,7 @@ export default function PlaceDetailScreen() {
                                             <View style={styles.userReviewContainer}>
 
                                                 <Text style={styles.sectionTitle}>
-                                                    User Reviews
+                                                    {t('userReviews')}
                                                 </Text>
 
                                                 {userReviews.map((review, index) => (
@@ -452,11 +454,11 @@ export default function PlaceDetailScreen() {
                             ) : (
                                 <View style={styles.emptyState}>
                                     <Text style={styles.emptyTitle}>
-                                        No reviews yet
+                                        {t('noReviews')}
                                     </Text>
 
                                     <Text style={styles.emptyDescription}>
-                                        This place doesn't have enough public information yet.
+                                        {t('noPublicInfo')}
                                     </Text>
                                 </View>
                             )}
@@ -519,7 +521,7 @@ export default function PlaceDetailScreen() {
                 >
                     <Navigation size={20} color="#FFFFFF" fill="#FFFFFF"
                         style={{ marginRight: 8, transform: [{ rotate: '45deg' }] }} />
-                    <Text style={styles.directionsButtonText}>DIRECTIONS</Text>
+                    <Text style={styles.directionsButtonText}>{t('directions')}</Text>
                 </TouchableOpacity>
                 {/* <TouchableOpacity style={styles.squareActionButton}>
                     <Copy size={22} color="#2563EB" />

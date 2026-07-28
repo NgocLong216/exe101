@@ -97,6 +97,7 @@ public class UserService {
                         user.getName(),
                         user.getEmail(),
                         user.getAvatar(),
+                        normalizeLanguage(user.getLanguage()),
                         user.getPlan(),
                         user.getPlanExpiresAt()
                 ))
@@ -113,6 +114,7 @@ public class UserService {
                 user.getName(),
                 user.getEmail(),
                 user.getAvatar(),
+                normalizeLanguage(user.getLanguage()),
                 user.getPlan(),
                 user.getPlanExpiresAt()
         );
@@ -284,5 +286,19 @@ public class UserService {
         user.setLocationSharingEnabled(enabled);
 
         userRepository.save(user);
+    }
+
+    @Transactional
+    public String updateLanguage(String firebaseUid, String language) {
+        User user = userRepository.findById(firebaseUid)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+        String normalizedLanguage = normalizeLanguage(language);
+        user.setLanguage(normalizedLanguage);
+        userRepository.save(user);
+        return normalizedLanguage;
+    }
+
+    private String normalizeLanguage(String language) {
+        return "vi".equalsIgnoreCase(language) ? "vi" : "en";
     }
 }

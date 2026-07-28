@@ -28,6 +28,7 @@ import {
 import { db } from "@/firebase";
 import AiMessageContent from "@/components/AiMessageContent";
 import * as ImagePicker from "expo-image-picker";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 // Định nghĩa kiểu dữ liệu tin nhắn đa dạng (text, map, image)
 type Message = {
@@ -62,6 +63,7 @@ type Message = {
 };
 
 export default function GroupChatScreen() {
+  const { t } = useLanguage();
   const [inputText, setInputText] = useState('');
   const router = useRouter()
   const API_URL = process.env.EXPO_PUBLIC_API_URL;
@@ -753,7 +755,7 @@ export default function GroupChatScreen() {
 
         text:
           aiResponse.message ??
-          "No response",
+          t('noResponse'),
 
         timestamp: Date.now(),
       });
@@ -878,7 +880,7 @@ export default function GroupChatScreen() {
 
           <View style={styles.groupInfo}>
             <Text style={styles.groupName} numberOfLines={1}>{groupName}</Text>
-            <Text style={styles.groupSub}>{groupMembers} Members</Text>
+            <Text style={styles.groupSub}>{groupMembers} {t('members')}</Text>
           </View>
         </View>
         <View style={styles.headerActions}>
@@ -970,7 +972,7 @@ export default function GroupChatScreen() {
           {/* Tag phân tách thời gian ngày hôm nay */}
           <View style={styles.dateTagContainer}>
             <View style={styles.dateTag}>
-              <Text style={styles.dateTagText}>TODAY</Text>
+              <Text style={styles.dateTagText}>{t('today')}</Text>
             </View>
           </View>
 
@@ -1161,7 +1163,7 @@ export default function GroupChatScreen() {
 
           <TextInput
             style={styles.input}
-            placeholder="Type @bot for AI, send message..."
+            placeholder={t('typeMessage')}
             placeholderTextColor="#94A3B8"
             value={inputText}
             onChangeText={(text) => {
