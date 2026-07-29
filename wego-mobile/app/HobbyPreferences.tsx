@@ -5,13 +5,13 @@ import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLanguage } from '@/contexts/LanguageContext';
 
 const GREEN = '#22c55e';
@@ -36,6 +36,7 @@ function ChoiceChip({ label, selected, onPress }: { label: string; selected: boo
 
 export default function HobbyPreferencesScreen() {
   const { language, t } = useLanguage();
+  const insets = useSafeAreaInsets();
   const { next } = useLocalSearchParams<{ next?: string }>();
   const [destinations, setDestinations] = useState<string[]>([]);
   const [vibes, setVibes] = useState<string[]>([]);
@@ -79,7 +80,7 @@ export default function HobbyPreferencesScreen() {
         </View>
       </ScrollView>
 
-      <View style={styles.footer}>
+      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 20) }]}>
         <TouchableOpacity disabled={saving} onPress={continueToApp} style={[styles.continueButton, saving && styles.disabled]}>
           {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.continueText}>{t('continue')}</Text>}
         </TouchableOpacity>
