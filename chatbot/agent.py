@@ -344,6 +344,7 @@ def fetch_real_data_from_api(
             "api_key": SERP_API_KEY
         }
 
+        # mới thêm khúc này để lấy tọa độ
         latitude = state.get("user_latitude")
         longitude = state.get("user_longitude")
         if (
@@ -352,6 +353,7 @@ def fetch_real_data_from_api(
             and longitude is not None
         ):
             params["ll"] = f"@{latitude},{longitude},14z"
+        #------------
 
         response = requests.get(
             url,

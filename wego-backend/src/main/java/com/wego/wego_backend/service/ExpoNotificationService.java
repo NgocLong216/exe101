@@ -50,12 +50,6 @@ public class ExpoNotificationService {
                         headers
                 );
 
-        restTemplate.postForEntity(
-                url,
-                entity,
-                String.class
-        );
-
         ResponseEntity<String> response =
                 restTemplate.postForEntity(
                         url,

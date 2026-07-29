@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -20,6 +21,9 @@ import java.util.stream.IntStream;
 @Service
 @RequiredArgsConstructor
 public class GroupService {
+
+    private static final DateTimeFormatter NOTIFICATION_TIME_FORMAT =
+            DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
     private final GroupRepository groupRepository;
     private final GroupMemberRepository groupMemberRepository;
@@ -32,6 +36,7 @@ public class GroupService {
     private final AiQueryHistoryRepository aiQueryHistoryRepository;
     private final FirebaseRealtimeService firebaseRealtimeService;
     private final GroupAiChecklistRepository groupAiChecklistRepository;
+    private final UserNotificationService userNotificationService;
 
     public Group createGroup(
             String title,
@@ -125,6 +130,8 @@ public class GroupService {
                         group.getId(),
                         user.getFirebaseUid()
                 );
+
+                notifyInvitation(user.getFirebaseUid(), group);
             }
         }
 
@@ -359,6 +366,7 @@ public class GroupService {
 
             groupMemberRepository.save(member);
 
+            notifyInvitation(member.getUserFirebaseUid(), group);
             return;
         }
 
@@ -370,6 +378,7 @@ public class GroupService {
         invite.setStatus(GroupMemberStatus.INVITED);
 
         groupMemberRepository.save(invite);
+        notifyInvitation(invite.getUserFirebaseUid(), group);
     }
 
     public List<InvitationResponse> getMyInvitations(String firebaseUid) {
@@ -394,6 +403,10 @@ public class GroupService {
             throw new RuntimeException("Forbidden");
         }
 
+        if (member.getStatus() != GroupMemberStatus.INVITED) {
+            throw new RuntimeException("Invitation has already been answered");
+        }
+
         if (accept) {
 
             member.setStatus(GroupMemberStatus.ACCEPTED);
@@ -409,6 +422,20 @@ public class GroupService {
         }
 
         groupMemberRepository.save(member);
+
+        User respondingUser = userRepository.findById(firebaseUid).orElse(null);
+        String userName = respondingUser != null
+                && respondingUser.getName() != null
+                && !respondingUser.getName().isBlank()
+                ? respondingUser.getName()
+                : "Một thành viên";
+
+        userNotificationService.send(
+                member.getGroup().getHostFirebaseUid(),
+                accept ? "Lời mời đã được chấp nhận" : "Lời mời đã bị từ chối",
+                userName + (accept ? " đã chấp nhận" : " đã từ chối")
+                        + " lời mời tham gia " + member.getGroup().getTitle()
+        );
     }
 
     public List<String> getGroupMemberFirebaseUids(UUID groupId) {
@@ -601,6 +628,32 @@ public class GroupService {
         history.setCreatedAt(LocalDateTime.now());
 
         scheduleHistoryRepository.save(history);
+
+        notifyAcceptedMembers(
+                group,
+                "Đặt lịch thành công",
+                "Nhóm " + group.getTitle() + " có lịch hẹn lúc "
+                        + meetingTime.format(NOTIFICATION_TIME_FORMAT)
+        );
+    }
+
+    private void notifyInvitation(String firebaseUid, Group group) {
+        userNotificationService.send(
+                firebaseUid,
+                "Lời mời tham gia nhóm",
+                "Bạn được mời tham gia nhóm " + group.getTitle()
+        );
+    }
+
+    private void notifyAcceptedMembers(Group group, String title, String body) {
+        groupMemberRepository
+                .findByGroup_IdAndStatus(group.getId(), GroupMemberStatus.ACCEPTED)
+                .stream()
+                .map(GroupMember::getUserFirebaseUid)
+                .distinct()
+                .forEach(firebaseUid ->
+                        userNotificationService.send(firebaseUid, title, body)
+                );
     }
 
     public List<MeetingScheduleResponse> getMyMeetings(String firebaseUid) {
