@@ -1,15 +1,15 @@
 import json
 import os
 import re
+import uuid
 
+from datetime import datetime, timedelta, timezone
 from typing import (
     TypedDict,
     Annotated,
     Optional,
     List
 )
-
-import requests
 
 from dotenv import load_dotenv
 
@@ -40,13 +40,19 @@ from langgraph.graph.message import (
     add_messages
 )
 
-from profile import (
-    get_user_profile,
-    save_user_profile,
-    add_profile_history,
-    merge_profile_tags,
-    add_liked_place
+from personalization.explainer import build_explanation_context
+from personalization.candidate_generator import fetch_serpapi_candidates
+from personalization.extractor import (
+    extract_preference_observations,
+    extract_session_intent,
 )
+from personalization.profile_updater import (
+    apply_observations,
+    profile_prompt_summary,
+)
+from personalization.ranker import rank_places as controlled_rank_places
+from personalization.schemas import NormalizedEvent, SessionIntent
+from personalization.store import get_personalization_store
 
 # =====================================================
 # ENV
@@ -73,6 +79,11 @@ _llm = None
 
 
 def get_llm():
+    """Trả về Gemini client dùng chung.
+
+    Input: không có. Output: một ``ChatGoogleGenerativeAI`` được tạo lười và
+    cache trong module, tránh khởi tạo lại client ở mỗi node graph.
+    """
     global _llm
 
     if _llm is None:
@@ -143,32 +154,29 @@ class AgentExtraction(BaseModel):
         description="Câu hỏi hỏi thêm"
     )
 
+    category: Optional[str] = Field(
+        default=None,
+        description="Loại địa điểm chính user muốn tìm, ví dụ quán cà phê, nhà hàng Nhật, quán ăn"
+    )
+
+    location: Optional[str] = Field(
+        default=None,
+        description="Khu vực hoặc địa chỉ chính user muốn tìm"
+    )
+
+    preferences: List[str] = Field(
+        default_factory=list,
+        description="Sở thích hoặc tiêu chí phụ do AI rút ra từ query user"
+    )
+
+    missing_fields: List[str] = Field(
+        default_factory=list,
+        description="Các thông tin còn thiếu trước khi search, ví dụ category, location"
+    )
+
     extracted_json: Optional[
         SerpApiResponse
     ] = None
-
-
-class ProfileExtraction(BaseModel):
-
-    should_update: bool = Field(
-        default=False,
-        description="Có nên cập nhật profile không"
-    )
-
-    tags: List[str] = Field(
-        default_factory=list,
-        description="Tags sở thích rút trích từ user"
-    )
-
-    liked_place: Optional[dict] = Field(
-        default=None,
-        description="Thông tin địa điểm user muốn lưu"
-    )
-
-    update_reason: Optional[str] = Field(
-        default=None,
-        description="Lý do hoặc context để cập nhật profile"
-    )
 
 
 # =====================================================
@@ -194,8 +202,21 @@ class AgentState(TypedDict):
 
     last_results: List[dict]
 
+    current_intent: Optional[SessionIntent]
+
+    user_id: Optional[str]
+
+    session_id: Optional[str]
+
+    current_event_id: Optional[str]
+
 
 def get_search_query(extraction: AgentExtraction) -> Optional[str]:
+    """Lấy query tìm kiếm từ extraction.
+
+    Input: ``AgentExtraction``. Output: ``rewritten_query`` ưu tiên,
+    ``search_parameters.q`` tương thích ngược, hoặc ``None`` nếu chưa đủ dữ kiện.
+    """
     if extraction.rewritten_query:
         return extraction.rewritten_query
 
@@ -209,6 +230,11 @@ def get_search_query(extraction: AgentExtraction) -> Optional[str]:
 
 
 def get_place_type(place: dict) -> str:
+    """Chuẩn hóa loại địa điểm.
+
+    Input: dict candidate. Output: chuỗi ``types`` được ghép lại hoặc trường
+    ``type``; dùng để xử lý được cả hai cấu trúc dữ liệu SerpAPI.
+    """
     place_types = place.get("types")
 
     if isinstance(place_types, list):
@@ -218,6 +244,11 @@ def get_place_type(place: dict) -> str:
 
 
 def profile_keywords(profile_summary: Optional[str]) -> List[str]:
+    """Tách token có ích từ tóm tắt profile cũ.
+
+    Input: text profile hoặc ``None``. Output: token dài từ ba ký tự trở lên
+    sau khi bỏ các từ nhãn chung. Hàm này chỉ phục vụ bộ rank tương thích cũ.
+    """
     if not profile_summary:
         return []
 
@@ -247,6 +278,7 @@ def profile_keywords(profile_summary: Optional[str]) -> List[str]:
 
 
 def safe_float(value, default: float = 0.0) -> float:
+    """Ép một giá trị API sang ``float``; trả ``default`` nếu thiếu hoặc lỗi."""
     try:
         return float(str(value).replace(",", ""))
     except (TypeError, ValueError):
@@ -254,6 +286,7 @@ def safe_float(value, default: float = 0.0) -> float:
 
 
 def safe_int(value, default: int = 0) -> int:
+    """Ép một giá trị API sang ``int``; trả ``default`` nếu thiếu hoặc lỗi."""
     try:
         return int(float(str(value).replace(",", "")))
     except (TypeError, ValueError):
@@ -357,7 +390,7 @@ def normalize_user_text(text: str) -> str:
         Text đã bỏ @bot và normalize khoảng trắng.
 
     Mục đích:
-        Chuẩn hóa trước khi rule-based extraction tìm category/location.
+        Chuẩn hóa text nếu cần dùng lại trước khi đưa vào các bước xử lý query.
     """
     return re.sub(
         r"\s+",
@@ -366,300 +399,97 @@ def normalize_user_text(text: str) -> str:
     ).strip()
 
 
-CATEGORY_PATTERNS = [
-    ("quán cà phê", r"\b(cà phê|ca phe|cafe|coffee)\b"),
-    ("quán nướng", r"\b(quán nướng|quan nuong|đồ nướng|do nuong|bbq|lẩu nướng|lau nuong)\b"),
-    ("buffet", r"\bbuffet\b"),
-    ("nhà hàng nhật", r"\b(đồ nhật|do nhat|nhật bản|nhat ban|sushi|izakaya|japanese)\b"),
-    ("nhà hàng", r"\b(nhà hàng|nha hang|restaurant)\b"),
-    ("quán ăn", r"\b(quán ăn|quan an|đồ ăn|do an|ăn uống|an uong)\b")
-]
-
-
-LOCATION_PATTERNS = [
-    ("vincom mega mall grand park", r"\b(vincom mega mall|grand park|88 phước thiện)\b"),
-    ("trung tâm sài gòn", r"\b(trung tâm sài gòn|trung tam sai gon|trung tâm saigon|trung tam saigon|gần trung tâm|gan trung tam)\b"),
-    ("thủ đức", r"\b(thủ đức|thu duc)\b"),
-    ("quận 1", r"\b(q\.?\s*1|quận\s*1|quan\s*1|district\s*1)\b"),
-    ("quận 3", r"\b(q\.?\s*3|quận\s*3|quan\s*3|district\s*3)\b"),
-    ("quận 7", r"\b(q\.?\s*7|quận\s*7|quan\s*7|district\s*7)\b"),
-    ("hồ chí minh", r"\b(hồ chí minh|ho chi minh|hcm|tp\.?\s*hcm|sài gòn|sai gon|saigon)\b")
-]
-
-
-PREFERENCE_PATTERNS = [
-    ("wifi", r"\b(wifi|wi-fi|wi fi)\b"),
-    ("ấm cúng", r"\b(ấm cúng|am cung|cozy|cosy)\b"),
-    ("yên tĩnh", r"\b(yên tĩnh|yen tinh|quiet)\b"),
-    ("lãng mạn", r"\b(lãng mạn|lang man|romantic)\b"),
-    ("sang trọng", r"\b(sang trọng|sang trong|upscale)\b"),
-    ("hợp xu hướng", r"\b(hợp xu hướng|hop xu huong|trendy|trending)\b"),
-    ("thoải mái", r"\b(thoải mái|thoai mai|casual)\b"),
-    ("rating cao", r"\b(rating cao|đánh giá cao|danh gia cao|review cao)\b"),
-    ("nhiều đánh giá", r"\b(nhiều đánh giá|nhieu danh gia|nhiều review|nhieu review)\b"),
-    ("giá phải chăng", r"\b(giá rẻ|gia re|giá phải chăng|gia phai chang|bình dân|binh dan)\b")
-]
-
-
-def extract_pattern_labels(text: str, patterns: List[tuple[str, str]]) -> List[str]:
+def ensure_search_requirements(
+        extraction: AgentExtraction
+) -> AgentExtraction:
     """
-    Input:
-        text: câu cần phân tích.
-        patterns: list tuple (label, regex), ví dụ ('quán cà phê', pattern).
-
-    Output:
-        Danh sách label match với text.
-
-    Mục đích:
-        Tách các yếu tố có cấu trúc nhẹ như loại địa điểm, khu vực, preference
-        mà không cần gọi LLM.
+    Bảo vệ luồng search: chỉ cho search khi LLM đã xác định được cả loại địa
+    điểm chính và khu vực/địa chỉ. Không dùng pattern cố định; chỉ validate
+    các field structured output mà LLM trả về.
     """
-    lowered = text.lower()
+    missing_fields = list(extraction.missing_fields)
 
-    return [
-        label
-        for label, pattern in patterns
-        if re.search(pattern, lowered)
-    ]
+    if not extraction.category and "category" not in missing_fields:
+        missing_fields.append("category")
 
+    if not extraction.location and "location" not in missing_fields:
+        missing_fields.append("location")
 
-def extract_recent_locations(messages: List[AnyMessage]) -> List[str]:
-    """
-    Input:
-        messages: các message gần đây trong session hiện tại.
+    if missing_fields or not extraction.is_clear:
+        extraction.is_clear = False
+        extraction.rewritten_query = None
+        extraction.missing_fields = missing_fields
 
-    Output:
-        Danh sách location tìm được từ các human message trước đó.
+        if not extraction.clarification_question:
+            first_missing = missing_fields[0] if missing_fields else None
+            if first_missing in {"category", "venue_type"}:
+                extraction.clarification_question = (
+                    f"Bạn muốn tìm loại địa điểm nào ở {extraction.location}?"
+                )
+            elif first_missing == "location":
+                extraction.clarification_question = (
+                    f"Bạn muốn tìm {extraction.category} ở khu vực nào?"
+                )
+            elif first_missing == "group_size":
+                extraction.clarification_question = (
+                    "Bạn đi bao nhiêu người để mình chọn quán phù hợp?"
+                )
+            elif first_missing == "visit_time":
+                extraction.clarification_question = (
+                    "Bạn dự định đi vào thời điểm nào (sáng, trưa, tối hay cuối tuần)?"
+                )
+            elif first_missing == "budget":
+                extraction.clarification_question = (
+                    "Ngân sách dự kiến của bạn khoảng bao nhiêu mỗi người?"
+                )
+            else:
+                extraction.clarification_question = (
+                    "Bạn có thể cho mình thêm thông tin để tìm quán phù hợp hơn không?"
+                )
 
-    Mục đích:
-        Cho phép hội thoại nhiều bước. Ví dụ user hỏi "quán cà phê", bot hỏi
-        "khu vực nào?", user trả "quận 1" thì code vẫn có thể tận dụng context.
-    """
-    recent_text = " ".join(
-        str(message.content)
-        for message in messages[-4:]
-        if getattr(message, "type", "") == "human"
-    )
+        return extraction
 
-    return extract_pattern_labels(
-        recent_text,
-        LOCATION_PATTERNS
-    )
+    if extraction.is_clear and not extraction.rewritten_query:
+        extraction.rewritten_query = " ".join([
+            extraction.category,
+            extraction.location
+        ])
 
-
-def build_serp_search_query(
-        user_message: str,
-        messages: List[AnyMessage]
-) -> tuple[Optional[str], Optional[str]]:
-    """
-    Input:
-        user_message: câu hiện tại của user.
-        messages: toàn bộ message trong session, dùng để lấy context gần đây.
-
-    Output:
-        tuple(search_query, clarification_question)
-        - search_query: query rộng gửi cho SerpAPI, dạng "category + location".
-        - clarification_question: câu hỏi lại user nếu thiếu thông tin.
-
-    Mục đích:
-        Tối ưu search với SerpAPI Google Maps. Không nhồi các preference mềm
-        như "ấm cúng", "wifi", "rating cao" vào q, vì SerpAPI search tốt hơn
-        khi q rộng: "quán cà phê quận 1". Preference sẽ dùng để rank sau.
-    """
-    cleaned = normalize_user_text(user_message)
-    categories = extract_pattern_labels(
-        cleaned,
-        CATEGORY_PATTERNS
-    )
-
-    if not categories:
-        return None, None
-
-    locations = extract_pattern_labels(
-        cleaned,
-        LOCATION_PATTERNS
-    )
-
-    if not locations:
-        locations = extract_recent_locations(
-            messages[:-1]
-        )
-
-    if not locations:
-        return None, "Bạn muốn tìm ở khu vực nào?"
-
-    return " ".join([
-        categories[0],
-        locations[0]
-    ]), None
-
-
-def current_preference_keywords(user_message: str) -> List[str]:
-    """
-    Input:
-        user_message: câu hiện tại của user.
-
-    Output:
-        Danh sách preference mềm, ví dụ ['wifi', 'ấm cúng'].
-
-    Mục đích:
-        Các preference này không dùng làm q chính cho SerpAPI mà dùng ở
-        rank_places() để cộng điểm cho địa điểm phù hợp.
-    """
-    return extract_pattern_labels(
-        user_message,
-        PREFERENCE_PATTERNS
-    )
-
-
-def preference_matches_place_text(
-        preference: str,
-        place_text: str
-) -> bool:
-    """
-    Input:
-        preference: label chuẩn hóa, ví dụ 'ấm cúng'.
-        place_text: text ghép từ name/address/type/amenities/atmosphere.
-
-    Output:
-        True nếu place_text match preference.
-
-    Mục đích:
-        Match đa ngôn ngữ. Ví dụ user nói "ấm cúng" nhưng SerpAPI trả
-        atmosphere là "Cozy" hoặc "Cosy" thì vẫn tính là match.
-    """
-    for label, pattern in PREFERENCE_PATTERNS:
-        if label == preference:
-            return bool(re.search(pattern, place_text.lower()))
-
-    return preference in place_text.lower()
-
-
-def quick_search_extraction(
-        user_message: str,
-        messages: List[AnyMessage]
-) -> Optional[AgentExtraction]:
-    """
-    Input:
-        user_message: câu hiện tại của user.
-        messages: context session.
-
-    Output:
-        AgentExtraction nếu rule đủ tự tin:
-        - is_clear=True và rewritten_query nếu đã có category + location.
-        - is_clear=False và clarification_question nếu thiếu location.
-        None nếu rule không hiểu, để fallback sang LLM analyze.
-
-    Mục đích:
-        Giảm token bằng cách bỏ qua LLM analyze với các câu rõ ràng như
-        "@bot quán cà phê quận 1".
-    """
-    search_query, clarification_question = build_serp_search_query(
-        user_message,
-        messages
-    )
-
-    if clarification_question:
-        return AgentExtraction(
-            is_clear=False,
-            rewritten_query=None,
-            clarification_question=clarification_question,
-            extracted_json=None
-        )
-
-    if not search_query:
-        return None
-
-    return AgentExtraction(
-        is_clear=True,
-        rewritten_query=search_query,
-        clarification_question=None,
-        extracted_json=None
-    )
-
-
-def should_extract_profile(
-        user_message: str,
-        last_results: Optional[List[dict]]
-) -> bool:
-    """
-    Input:
-        user_message: câu hiện tại của user.
-        last_results: danh sách địa điểm bot vừa gợi ý ở lượt trước.
-
-    Output:
-        True nếu nên gọi LLM để cập nhật profile, False nếu bỏ qua.
-
-    Mục đích:
-        Tránh gọi LLM profile extraction ở mọi message. Chỉ cập nhật khi user
-        có tín hiệu rõ như "lưu", "chọn số 2", "mình thích yên tĩnh".
-    """
-    lowered = user_message.lower()
-
-    explicit_signals = [
-        "lưu",
-        "save",
-        "thích",
-        "chọn",
-        "chốt",
-        "đi quán",
-        "địa điểm này",
-        "quán này",
-        "số ",
-        "số 1",
-        "số 2",
-        "số 3",
-        "thứ 1",
-        "thứ 2",
-        "thứ 3",
-        "đầu tiên"
-    ]
-
-    preference_signals = [
-        "tôi thích",
-        "mình thích",
-        "gu",
-        "ưu tiên",
-        "có wifi",
-        "yên tĩnh",
-        "ấm cúng",
-        "lãng mạn",
-        "sang trọng",
-        "giá rẻ",
-        "rating cao"
-    ]
-
-    if any(signal in lowered for signal in explicit_signals):
-        return bool(last_results)
-
-    return any(signal in lowered for signal in preference_signals)
+    return extraction
 
 
 def rank_places(
         places: List[dict],
         profile_summary: Optional[str],
-        user_message: Optional[str] = None
+        current_preferences: Optional[List[str]] = None
 ) -> List[dict]:
     """
     Input:
         places: danh sách địa điểm đã normalize từ SerpAPI hoặc mock data.
         profile_summary: sở thích/lịch sử user ở dạng text ngắn.
-        user_message: câu hỏi hiện tại, dùng để lấy preference tức thời.
+        current_preferences: các preference tức thời do LLM rút ra từ query user.
 
     Output:
         Danh sách places đã sort theo điểm phù hợp giảm dần.
 
-    Mục đích:
+        Mục đích:
         Cá nhân hóa kết quả sau khi đã search rộng. Công thức điểm hiện tại:
         rating + review_score + profile_match_score + current_preference_score.
-        Nhờ vậy q vẫn rộng nhưng kết quả ưu tiên đúng nhu cầu như wifi/ấm cúng.
+        Nhờ vậy q vẫn rộng nhưng kết quả ưu tiên đúng nhu cầu phụ của user.
     """
     keywords = profile_keywords(profile_summary)
-    current_keywords = current_preference_keywords(
-        user_message or ""
-    )
+    current_keywords = [
+        keyword.lower()
+        for keyword in (current_preferences or [])
+        if keyword
+    ]
 
     def score(place: dict) -> float:
+        """Tính điểm legacy cho một place từ rating, review và từ khóa profile.
+
+        Input: candidate dict. Output: điểm số thực; hàm lồng này chỉ được dùng
+        làm ``key`` cho ``sorted`` trong ``rank_places`` cũ.
+        """
         rating = safe_float(place.get("rating"))
         reviews = safe_int(place.get("reviews"))
         text = " ".join([
@@ -679,7 +509,7 @@ def rank_places(
         current_preference_score = sum(
             0.9
             for keyword in current_keywords
-            if preference_matches_place_text(keyword, text)
+            if keyword in text
         )
 
         review_score = min(reviews / 1000, 1.5)
@@ -694,6 +524,11 @@ def rank_places(
 
 
 def place_reference_index(user_message: str) -> Optional[int]:
+    """Tìm vị trí 0-based mà người dùng nhắc tới.
+
+    Input: câu nhắn người dùng. Output: index candidate cho các cách nói như
+    “số 2”, “quán đầu”, hoặc ``None`` nếu không xác định được.
+    """
     lowered = user_message.lower()
     patterns = {
         0: ["quán đầu", "địa điểm đầu", "place đầu", "first", "số 1", "thứ 1"],
@@ -717,6 +552,12 @@ def resolve_liked_place_reference(
         liked_place: Optional[dict],
         last_results: Optional[List[dict]]
 ) -> Optional[dict]:
+    """Gắn candidate được người dùng chọn vào observation thích địa điểm.
+
+    Input: câu hiện tại, venue LLM đã trích và danh sách vừa gợi ý. Output:
+    bản sao candidate tham chiếu (giữ ``reason``), hoặc venue gốc khi không
+    xác định được một vị trí hợp lệ.
+    """
     if not last_results:
         return liked_place
 
@@ -736,6 +577,12 @@ def resolve_liked_place_reference(
 # =====================================================
 
 def summarize_memory(state: AgentState):
+    """Nén lịch sử hội thoại dài.
+
+    Input: state có messages và summary cũ. Output: patch rỗng khi tối đa 6
+    tin; nếu dài hơn, trả summary mới và ``RemoveMessage`` để chỉ giữ hai tin
+    gần nhất, nhờ đó prompt không tăng vô hạn.
+    """
 
     messages = state["messages"]
 
@@ -790,97 +637,64 @@ def summarize_memory(state: AgentState):
 # =====================================================
 
 def analyze_and_extract(state: AgentState):
+    """Phân tích tin nhắn cuối thành session intent có cấu trúc.
+
+    Input: state chứa ngữ cảnh gần, summary, user/session ID. Output:
+    ``current_intent`` và ``current_extraction``; intent hợp lệ cũng được lưu
+    trong SQLite với hạn dùng hai giờ.
+    """
 
     messages = state["messages"]
 
     user_query = messages[-1].content
-
-    quick_extraction = quick_search_extraction(
-        user_query,
-        messages
-    )
-
-    if quick_extraction:
-        return {
-            "current_extraction": quick_extraction
-        }
 
     summary = state.get(
         "summary",
         ""
     )
 
-    profile_summary = state.get(
-        "profile_summary",
-        "Không có profile người dùng"
-    )
-
-    last_results = state.get(
-        "last_results",
-        []
-    )
-
     recent_context = "\n".join(
         [f"{m.type}: {m.content}" for m in messages[-4:]]
     )
-
-    structured_llm = get_llm().with_structured_output(
-        AgentExtraction
+    intent = extract_session_intent(
+        get_llm(),
+        user_query,
+        state.get("current_event_id") or "unknown-event",
+        recent_context,
+        summary,
+    )
+    response = AgentExtraction(
+        is_clear=intent.is_clear,
+        rewritten_query=intent.search_query,
+        clarification_question=intent.clarification_question,
+        category=intent.venue_type,
+        location=intent.location,
+        preferences=[
+            *intent.hard_constraints,
+            *intent.soft_preferences,
+        ],
+        missing_fields=[
+            "category" if field == "venue_type" else field
+            for field in intent.missing_fields
+        ],
     )
 
-    sys_prompt = """
-    Bạn là AI recommend địa điểm.
-
-    Hãy phân tích yêu cầu của người dùng và xác định xem câu hỏi đã đủ rõ để tìm địa điểm Google Maps chưa.
-
-    Nếu chưa đủ rõ, hãy trả về is_clear = false và đưa ra clarification_question cụ thể để hỏi thêm.
-    Nếu đủ rõ, hãy trả về is_clear = true và rewritten_query là một phiên bản query ngắn gọn, rõ ràng, phù hợp để tìm kiếm địa điểm bằng SerpAPI Google Maps.
-
-    Quy tắc rewrite query:
-    - rewritten_query chỉ nên gồm loại địa điểm chính + khu vực chính.
-    - Không nhồi các sở thích mềm như "ấm cúng", "yên tĩnh", "wifi", "rating cao", "giá rẻ" vào rewritten_query trừ khi đó là loại địa điểm cốt lõi.
-    - Ví dụ: "quán cà phê ấm cúng có wifi ở quận 1" -> "quán cà phê quận 1".
-    - Ví dụ: "nhà hàng Nhật lãng mạn gần trung tâm Sài Gòn" -> "nhà hàng Nhật trung tâm Sài Gòn".
-
-    Mục tiêu:
-    - hiểu chính xác ý định user
-    - giữ ngữ cảnh hội thoại hiện tại
-    - tận dụng profile sở thích nếu user nhắc tới "gu của mình", "như lần trước", hoặc yêu cầu cá nhân hóa
-    - không thêm dữ liệu không có thật
-
-    Format trả về phải đúng schema AgentExtraction.
-    """
-
-    response: AgentExtraction = (
-        structured_llm.invoke([
-
-            SystemMessage(
-                content=sys_prompt
-            ),
-
-            HumanMessage(
-                content=f"""
-                Existing summary:
-                {summary or 'Không có summary cũ.'}
-
-                User profile:
-                {profile_summary}
-
-                Last recommended places:
-                {compact_json(compact_places_for_prompt(last_results, 3))}
-
-                Recent conversation:
-                {recent_context}
-
-                Current user request:
-                {user_query}
-                """
-            )
-        ])
-    )
+    session_id = state.get("session_id")
+    user_id = state.get("user_id")
+    if session_id and user_id:
+        expires_at = (
+            datetime.now(timezone.utc) + timedelta(hours=2)
+        ).isoformat()
+        get_personalization_store().save_session_intent(
+            session_id,
+            user_id,
+            intent,
+            expires_at,
+        )
 
     return {
-        "current_extraction": response
+        "current_intent": intent,
+        "current_extraction": ensure_search_requirements(response),
     }
 
 
@@ -891,6 +705,12 @@ def analyze_and_extract(state: AgentState):
 def fetch_real_data_from_api(
         state: AgentState
 ):
+    """Tìm địa điểm thật và xếp hạng theo hồ sơ đã xác thực.
+
+    Input: state có extraction/intent. Output: ``real_api_response`` và
+    ``last_results``. Hàm không gọi SerpAPI khi yêu cầu chưa rõ hay thiếu key;
+    khi thành công, candidate được normalize, rank và giới hạn năm kết quả.
+    """
 
     extraction = state[
         "current_extraction"
@@ -924,154 +744,40 @@ def fetch_real_data_from_api(
             "last_results": []
         }
 
-    print(f"\n🔍 SEARCH: {query}")
+    print("\nSEARCH START")
 
     try:
-
-        url = (
-            "https://serpapi.com/search.json"
+        places = fetch_serpapi_candidates(
+            query,
+            SERP_API_KEY,
         )
 
-        params = {
-            "engine": "google_maps",
-            "q": query,
-            "api_key": SERP_API_KEY
-        }
-
-        response = requests.get(
-            url,
-            params=params,
-            timeout=30
+        intent = state.get("current_intent") or SessionIntent(
+            is_clear=extraction.is_clear,
+            search_query=query,
+            venue_type=extraction.category,
+            location=extraction.location,
+            soft_preferences=extraction.preferences,
+            evidence_event_ids=[
+                state.get("current_event_id") or "unknown-event"
+            ],
         )
-
-        response.raise_for_status()
-
-        root = response.json()
-
-        results = root.get(
-            "local_results"
+        user_id = state.get("user_id") or "anonymous"
+        personalization_store = get_personalization_store()
+        structured_preferences = personalization_store.list_preferences(
+            user_id,
+            minimum_abs_score=0.10,
         )
-
-        if results is None:
-
-            single = root.get(
-                "place_results"
-            )
-
-            if single:
-                results = [single]
-
-        if results is None:
-            results = []
-
-        places = []
-
-        for p in results:
-
-            gps = p.get(
-                "gps_coordinates"
-            )
-
-            if not gps:
-                continue
-
-            lat = gps.get(
-                "latitude"
-            )
-
-            lng = gps.get(
-                "longitude"
-            )
-
-            if lat is None or lng is None:
-                continue
-
-            atmosphere = []
-            amenities = []
-
-            extensions = p.get(
-                "extensions",
-                []
-            )
-
-            if isinstance(
-                    extensions,
-                    list
-            ):
-
-                for ext in extensions:
-
-                    if not isinstance(
-                            ext,
-                            dict
-                    ):
-                        continue
-
-                    for key, value in ext.items():
-
-                        if not isinstance(
-                                value,
-                                list
-                        ):
-                            continue
-
-                        if key == "atmosphere":
-                            atmosphere.extend(
-                                value
-                            )
-
-                        elif key == "amenities":
-                            amenities.extend(
-                                value
-                            )
-
-            places.append({
-
-			    "placeId":
-			        p.get("place_id"),
-
-			    "name":
-			        p.get("title"),
-
-			    "address":
-			        p.get("address"),
-
-			    "lat":
-			        lat,
-
-			    "lng":
-			        lng,
-
-			    "rating":
-			        safe_float(p.get("rating")),
-
-			    "reviews":
-			        safe_int(p.get("reviews")),
-
-			    "hours":
-			        p.get("hours", ""),
-
-			    "atmosphere":
-			        atmosphere,
-
-			    "amenities":
-			        amenities,
-
-			    "thumbnail":
-			        p.get("thumbnail"),
-
-			    "type":
-				    get_place_type(p)
-			})
-
-        places = rank_places(
+        places = controlled_rank_places(
             places,
-            state.get("profile_summary"),
-            state["messages"][-1].content
+            intent,
+            structured_preferences,
+            user_id,
+            personalization_store,
         )[:5]
 
         print(
-            f"✅ FOUND {len(places)}"
+            f"FOUND {len(places)}"
         )
 
         return {
@@ -1084,7 +790,7 @@ def fetch_real_data_from_api(
 
     except Exception as e:
 
-        print(f"❌ ERROR: {str(e)}")
+        print("SEARCH ERROR")
 
         return {
             "real_api_response": {
@@ -1102,6 +808,12 @@ def fetch_real_data_from_api(
 def provide_additional_info(
         state: AgentState
 ):
+    """Tạo phản hồi cuối ở dạng AI message.
+
+    Input: state có extraction, kết quả tìm và profile. Output: patch state
+    chứa message; các nhánh thiếu dữ kiện, lỗi tìm hoặc không có kết quả đều
+    trả lời tiếng Việt an toàn thay vì đưa dữ liệu rỗng vào LLM.
+    """
 
     extraction = state[
         "current_extraction"
@@ -1133,11 +845,6 @@ def provide_additional_info(
 
     user_query = state["messages"][-1].content
 
-    profile_summary = state.get(
-        "profile_summary",
-        "Không có profile người dùng"
-    )
-
     search_query = get_search_query(
         extraction
     )
@@ -1156,25 +863,36 @@ def provide_additional_info(
     sys_prompt = """
     Bạn là AI recommend địa điểm.
 
-    Dựa trên dữ liệu Google Maps thật, hãy tổng hợp một câu trả lời rõ ràng và hữu ích cho người dùng.
+    Dựa trên top candidates đã được backend xếp hạng, hãy tổng hợp câu trả lời
+    rõ ràng và hữu ích. Giữ nguyên thứ tự candidates; không tự xếp hạng lại.
 
     Hãy trình bày:
     1. Tóm tắt yêu cầu của user.
     2. Nêu ít nhất 2-3 địa điểm đề xuất, mỗi địa điểm gồm tên, địa chỉ, rating và lý do phù hợp.
-    3. Nếu profile có sở thích liên quan, giải thích ngắn gọn vì sao địa điểm hợp với sở thích đó.
+    3. Chỉ dùng relevant_preferences được backend cung cấp để giải thích cá nhân hóa.
     4. Nếu dữ liệu thiếu, hãy thông báo rõ và đề nghị user bổ sung thông tin.
 
-    Không bịa dữ liệu.
+    Không bịa dữ liệu, không dùng full chat history và không thêm địa điểm mới.
     """
 
-    prompt_data = {
-        "search_query": real_data.get("search_query"),
-        "user_preferences": current_preference_keywords(user_query),
-        "local_results": compact_places_for_prompt(
-            real_data.get("local_results"),
-            3
-        )
-    }
+    intent = state.get("current_intent") or SessionIntent(
+        is_clear=True,
+        search_query=search_query,
+        venue_type=extraction.category,
+        location=extraction.location,
+        soft_preferences=extraction.preferences,
+    )
+    personalization_store = get_personalization_store()
+    structured_preferences = personalization_store.list_preferences(
+        state.get("user_id") or "anonymous",
+        minimum_abs_score=0.10,
+    )
+    explanation_context = build_explanation_context(
+        intent,
+        real_data.get("local_results") or [],
+        structured_preferences,
+        3,
+    )
 
     ai_response = get_llm().invoke([
 
@@ -1187,13 +905,10 @@ def provide_additional_info(
             Original user request:
             {user_query}
 
-            User profile:
-            {short_profile_summary(profile_summary)}
-
             Search query: {search_query}
 
-            Google Maps data:
-            {compact_json(prompt_data)}
+            Controlled ranking context:
+            {explanation_context}
             """
         )
     ])
@@ -1212,6 +927,11 @@ def provide_additional_info(
 # =====================================================
 
 def should_continue(state: AgentState):
+    """Chọn nhánh tiếp theo của LangGraph.
+
+    Input: state sau phân tích. Output: ``search`` khi intent đủ rõ, hoặc
+    ``respond`` để hỏi thông tin làm rõ.
+    """
 
     extraction = state.get(
         "current_extraction"
@@ -1285,107 +1005,48 @@ builder.add_edge(
 
 agent_app = builder.compile()
 
-# =====================================================
-# MAIN FUNCTION
-# =====================================================
-
-def extract_profile_signals(
-        user_message: str,
-        last_results: Optional[List[dict]] = None
-) -> ProfileExtraction:
-
-    structured_llm = get_llm().with_structured_output(
-        ProfileExtraction
-    )
-
-    sys_prompt = """
-    Bạn là một bộ phận xử lý profile người dùng.
-
-    Hãy đọc yêu cầu của user và xác định liệu thông tin này có thể được thêm vào profile hay không.
-    Trả về:
-    - should_update: true nếu cần cập nhật profile
-    - tags: danh sách tag sở thích
-    - liked_place: thông tin địa điểm user muốn lưu lại nếu có
-    - update_reason: ngắn gọn lý do hoặc context
-
-    Nếu user muốn lưu một địa điểm bằng cách nói "quán thứ 2", "địa điểm đầu tiên", "số 3",
-    hãy dùng danh sách Last recommended places để điền liked_place bằng đúng địa điểm đó.
-
-    Nếu user chỉ hỏi hoặc đang phân vân mà không ra tín hiệu sở thích mới, trả should_update = false.
-    """
-
-    response: ProfileExtraction = (
-        structured_llm.invoke([
-            SystemMessage(content=sys_prompt),
-            HumanMessage(content=f"""
-            User message:
-            {user_message}
-
-            Last recommended places:
-            {compact_json(compact_places_for_prompt(last_results, 3))}
-            """)
-        ])
-    )
-
-    response.liked_place = resolve_liked_place_reference(
-        user_message,
-        response.liked_place,
-        last_results
-    )
-
-    return response
-
-
-def profile_summary_text(profile: dict) -> str:
-    tags = profile.get("tags", [])
-    liked_places = profile.get("liked_places", [])
-    lines = []
-
-    if tags:
-        lines.append("Tags:")
-        lines.extend([f"- {tag}" for tag in tags])
-
-    if liked_places:
-        lines.append("Liked places:")
-        for place in liked_places[:3]:
-            place_name = place.get("name") or "Không tên"
-            reason = place.get("reason") or ""
-            lines.append(f"- {place_name}{' (' + reason + ')' if reason else ''}")
-
-    return "\n".join(lines) if lines else "Không có profile người dùng"
-
-
-def update_profile_with_extraction(
-        profile: dict,
-        extraction: ProfileExtraction,
-        user_message: str
-):
-    if not extraction.should_update:
-        return
-
-    if extraction.tags:
-        merge_profile_tags(profile, extraction.tags)
-
-    if extraction.liked_place:
-        add_liked_place(profile, extraction.liked_place)
-
-    if extraction.update_reason:
-        add_profile_history(profile, extraction.update_reason, "preference")
-    else:
-        add_profile_history(profile, user_message, "interaction")
-
-    save_user_profile(profile)
-
-
 def run_agent(
         current_state: dict,
         user_message: str,
-        user_id: str
+        user_id: str,
+        session_id: Optional[str] = None
 ):
+    """Chạy một lượt chat và cập nhật state phiên.
 
-    profile = get_user_profile(user_id)
-    current_state["profile_summary"] = profile_summary_text(profile)
+    Input: state hiện tại, message, ``user_id`` và ``session_id`` tùy chọn.
+    Output: tuple ``(response_dict, state_mới)``. Hàm ghi event người dùng,
+    chạy graph, trích/xác thực sở thích sau phản hồi, lưu log gợi ý và chỉ trả
+    các trường frontend cần. Profile chỉ dùng SQLite, không còn fallback JSON.
+    """
+
+    personalization_store = get_personalization_store()
+    active_session_id = session_id or user_id
+    request_event_id = f"msg_{uuid.uuid4().hex}"
+    request_timestamp = datetime.now(timezone.utc).isoformat()
+    previous_results = list(current_state.get("last_results", []))
+
+    personalization_store.record_event(
+        NormalizedEvent(
+            event_id=request_event_id,
+            session_id=active_session_id,
+            user_id=user_id,
+            actor_type="user",
+            event_type="user_text",
+            payload={"text": user_message},
+            timestamp=request_timestamp,
+        )
+    )
+
+    controlled_profile_summary = profile_prompt_summary(
+        user_id,
+        personalization_store,
+    )
+
+    current_state["profile_summary"] = controlled_profile_summary
     current_state.setdefault("last_results", [])
+    current_state["user_id"] = user_id
+    current_state["session_id"] = active_session_id
+    current_state["current_event_id"] = request_event_id
 
     state = current_state
 
@@ -1406,22 +1067,79 @@ def run_agent(
     )
 
     try:
-        last_results = state.get("last_results", [])
-        if (
-            (GOOGLE_API_KEY or os.getenv("GEMINI_API_KEY"))
-            and should_extract_profile(user_message, last_results)
-        ):
-            profile_extraction = extract_profile_signals(
-                user_message,
-                last_results
-            )
-            update_profile_with_extraction(
-                profile,
-                profile_extraction,
-                user_message
-            )
+        observations = extract_preference_observations(
+            get_llm(),
+            user_id,
+            user_message,
+            request_event_id,
+            previous_results,
+        )
+        for observation in observations:
+            if observation.attribute == "venue.liked":
+                selected_place = observation.context.get("venue")
+                if not selected_place:
+                    continue
+                personalization_store.record_event(
+                    NormalizedEvent(
+                        event_id=f"selection:{request_event_id}",
+                        session_id=active_session_id,
+                        user_id=user_id,
+                        actor_type="user",
+                        event_type="venue_selected",
+                        payload={
+                            "evidence_event_id": request_event_id,
+                            "venue": selected_place,
+                        },
+                        timestamp=request_timestamp,
+                    )
+                )
+                break
+        apply_observations(observations, personalization_store)
     except Exception as e:
-        print(f"⚠️ PROFILE UPDATE ERROR: {str(e)}")
+        print("CONTROLLED PROFILE UPDATE ERROR")
+
+    bot_event_id = f"msg_{uuid.uuid4().hex}"
+    personalization_store.record_event(
+        NormalizedEvent(
+            event_id=bot_event_id,
+            session_id=active_session_id,
+            user_id=user_id,
+            actor_type="bot",
+            event_type="bot_text",
+            payload={"text": last_message},
+        )
+    )
+
+    real_data_for_log = state.get("real_api_response") or {}
+    candidates_for_log = real_data_for_log.get("local_results") or []
+    intent_for_log = state.get("current_intent")
+    if candidates_for_log and intent_for_log:
+        recommendation_request_id = f"req_{uuid.uuid4().hex}"
+        for position, candidate in enumerate(candidates_for_log, start=1):
+            personalization_store.record_event(
+                NormalizedEvent(
+                    event_id=(
+                        f"impression:{recommendation_request_id}:{position}"
+                    ),
+                    session_id=active_session_id,
+                    user_id=user_id,
+                    actor_type="bot",
+                    event_type="venue_impression",
+                    payload={
+                        "request_id": recommendation_request_id,
+                        "position": position,
+                        "venue": candidate,
+                    },
+                )
+            )
+        personalization_store.log_recommendation(
+            request_id=recommendation_request_id,
+            user_id=user_id,
+            session_id=active_session_id,
+            request_event_id=request_event_id,
+            intent=intent_for_log,
+            candidates=candidates_for_log,
+        )
 
     # NEED MORE INFO
 
