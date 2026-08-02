@@ -1,0 +1,9 @@
+personalization.db
+personalization.db-shm
+personalization.db-wal
+personalization.db.llm-staging
+personalization.db.llm-staging-shm
+personalization.db.llm-staging-wal
+__pycache__/
+*.pyc
+.env
