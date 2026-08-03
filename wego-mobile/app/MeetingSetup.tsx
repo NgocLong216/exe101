@@ -4,7 +4,6 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { ChevronDown, ChevronLeft, ChevronRight, Clock, Plus } from "lucide-react-native";
 import React, { useEffect, useState } from "react";
 import {
-  Alert,
   Platform,
   ScrollView,
   StatusBar,
@@ -13,6 +12,7 @@ import {
   TouchableOpacity,
   View
 } from "react-native";
+import { Alert } from '@/components/ui/app-alert';
 import { useLanguage } from "@/contexts/LanguageContext";
 
 const COLORS = {
