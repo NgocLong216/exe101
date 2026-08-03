@@ -16,22 +16,22 @@ def build_explanation_context(
     chuỗi JSON compact gồm top ``limit`` cùng preference thực sự match; không
     gửi toàn bộ profile hoặc candidate không liên quan vào prompt.
     """
-    relevant_attributes = {
-        attribute
+    relevant_facets = {
+        facet
         for candidate in candidates[:limit]
-        for attribute in (
+        for facet in (
             candidate.get("scoreBreakdown", {}).get("matched_preferences", [])
         )
     }
     relevant_preferences = [
         {
-            "attribute": preference.attribute,
+            "facet": preference.facet,
             "value": preference.value,
             "score": round(preference.score, 3),
             "confidence": round(preference.confidence, 3),
         }
         for preference in preferences
-        if preference.attribute in relevant_attributes
+        if preference.facet in relevant_facets
     ]
     compact_candidates = [
         {

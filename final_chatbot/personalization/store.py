@@ -230,6 +230,44 @@ class PersonalizationStore:
             timestamp=row["timestamp"],
         )
 
+    def list_user_text_events(
+        self,
+        user_id: str,
+        limit: int = 30,
+    ) -> List[NormalizedEvent]:
+        """Lấy các user-text event mới nhất để aggregate preference gián tiếp.
+
+        Input: user ID và giới hạn số event. Output: user message theo thứ tự
+        cũ đến mới; không trả bot text để LLM không thể dùng lời bot làm evidence.
+        """
+        safe_limit = max(1, min(int(limit), 100))
+        with self.connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT * FROM interaction_events
+                WHERE user_id = ?
+                  AND actor_type = 'user'
+                  AND event_type = 'user_text'
+                ORDER BY timestamp DESC
+                LIMIT ?
+                """,
+                (user_id, safe_limit),
+            ).fetchall()
+        events = [
+            NormalizedEvent(
+                event_id=row["event_id"],
+                group_id=row["group_id"],
+                session_id=row["session_id"],
+                user_id=row["user_id"],
+                actor_type=row["actor_type"],
+                event_type=row["event_type"],
+                payload=json.loads(row["payload_json"]),
+                timestamp=row["timestamp"],
+            )
+            for row in rows
+        ]
+        return list(reversed(events))
+
     def save_observation(
         self,
         observation: PreferenceObservation,
@@ -284,7 +322,7 @@ class PersonalizationStore:
                 (
                     observation.observation_id,
                     observation.user_id,
-                    observation.attribute,
+                    observation.facet,
                     _json(observation.value),
                     observation.direction,
                     observation.strength,
@@ -335,7 +373,7 @@ class PersonalizationStore:
             values = (
                 observation.observation_id,
                 observation.user_id,
-                observation.attribute,
+                observation.facet,
                 _json(observation.value),
                 observation.direction,
                 observation.strength,
@@ -370,7 +408,7 @@ class PersonalizationStore:
                 """,
                 (
                     observation.user_id,
-                    observation.attribute,
+                    observation.facet,
                     preference_value_key(observation.value),
                 ),
             ).fetchone()
@@ -397,7 +435,7 @@ class PersonalizationStore:
                 """,
                 (
                     preference.user_id,
-                    preference.attribute,
+                    preference.facet,
                     preference_value_key(preference.value),
                     _json(preference.value),
                     preference.score,
@@ -447,17 +485,17 @@ class PersonalizationStore:
     def get_preference(
         self,
         user_id: str,
-        attribute: str,
+        facet: str,
         value: Any,
     ) -> Optional[UserPreference]:
-        """Đọc một preference theo user, attribute và value; không có trả None."""
+        """Đọc một preference theo user, facet và value; không có trả None."""
         with self.connection() as connection:
             row = connection.execute(
                 """
                 SELECT * FROM user_preferences
                 WHERE user_id = ? AND attribute = ? AND value_key = ?
                 """,
-                (user_id, attribute, preference_value_key(value)),
+                (user_id, facet, preference_value_key(value)),
             ).fetchone()
         return self._row_to_preference(row) if row else None
 
@@ -481,7 +519,7 @@ class PersonalizationStore:
                 """,
                 (
                     preference.user_id,
-                    preference.attribute,
+                    preference.facet,
                     preference_value_key(preference.value),
                     _json(preference.value),
                     preference.score,
@@ -541,7 +579,7 @@ class PersonalizationStore:
             observations.append(
                 {
                     "observation_id": row["observation_id"],
-                    "attribute": row["attribute"],
+                    "facet": row["attribute"],
                     "value": json.loads(row["value_json"]),
                     "direction": row["direction"],
                     "strength": row["strength"],
@@ -740,7 +778,7 @@ class PersonalizationStore:
         """Đổi một sqlite row ``user_preferences`` thành Pydantic model."""
         return UserPreference(
             user_id=row["user_id"],
-            attribute=row["attribute"],
+            facet=row["attribute"],
             value=json.loads(row["value_json"]),
             score=row["score"],
             confidence=row["confidence"],

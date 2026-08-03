@@ -6,7 +6,7 @@ from .store import PersonalizationStore
 from .taxonomy import (
     MIN_UPDATE_CONFIDENCE,
     UNCERTAIN_CONFIDENCE,
-    canonical_attribute,
+    normalize_facet,
     normalize_text,
 )
 
@@ -27,17 +27,17 @@ def validate_observation(
     observation: PreferenceObservation,
     store: PersonalizationStore,
 ) -> ValidationResult:
-    """Xác thực taxonomy, evidence và mức tin cậy của một observation.
+    """Xác thực facet mở, evidence và mức tin cậy của một observation.
 
     Input: observation do extractor tạo và store chứa event gốc. Output:
     ``ValidationResult`` với accepted/rejected/uncertain/session_only. Hàm đòi
     quote nguyên văn nằm trong user event, không cho model inference tự tạo
     preference dài hạn và yêu cầu ba event cho repeated request.
     """
-    canonical = canonical_attribute(observation.attribute)
-    if not canonical:
-        return ValidationResult("rejected", "attribute_not_in_taxonomy", observation)
-    observation.attribute = canonical
+    normalized_facet = normalize_facet(observation.facet)
+    if not normalized_facet:
+        return ValidationResult("rejected", "invalid_facet", observation)
+    observation.facet = normalized_facet
 
     if not observation.evidence_event_ids:
         return ValidationResult("rejected", "missing_evidence", observation)

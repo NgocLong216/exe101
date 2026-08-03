@@ -56,7 +56,7 @@ def ingest_firebase_export(
 
     Input: file export, SQLite store, LLM, phiên bản model và batch size.
     Output: thống kê ingest/extraction. LLM trích có cấu trúc theo từng user;
-    taxonomy và evidence được backend xác thực, batch hoàn tất được lưu để lần
+    facet mở và evidence được backend xác thực, batch hoàn tất được lưu để lần
     chạy sau idempotent và không gọi lại LLM cho cùng lịch sử.
     """
     events = load_firebase_events(export_path)

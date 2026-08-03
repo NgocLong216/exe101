@@ -46,6 +46,7 @@ from personalization.explainer import build_explanation_context
 from personalization.candidate_generator import fetch_serpapi_candidates
 from personalization.extractor import (
     extract_preference_observations,
+    extract_repeated_request_observations,
     extract_session_intent,
 )
 from personalization.profile_updater import (
@@ -55,7 +56,6 @@ from personalization.profile_updater import (
 from personalization.ranker import rank_places as controlled_rank_places
 from personalization.schemas import NormalizedEvent, SessionIntent, UserPreference
 from personalization.store import get_personalization_store
-from personalization.taxonomy import canonical_attribute
 
 # =====================================================
 # ENV
@@ -103,7 +103,6 @@ def get_llm():
 
     return _llm
 
-
 def content_text(content: Any) -> str:
     """Normalize Gemini 2.x strings and Gemini 3 content blocks to plain text."""
     if isinstance(content, str):
@@ -117,7 +116,6 @@ def content_text(content: Any) -> str:
                 parts.append(block)
         return "".join(parts)
     return str(content or "")
-
 # =====================================================
 # PYDANTIC MODELS
 # =====================================================
@@ -166,16 +164,28 @@ class SerpApiResponse(BaseModel):
 
 class AgentExtraction(BaseModel):
 
+    decision: str = Field(
+        default="clarify",
+        description="search, clarify hoặc answer"
+    )
+
     is_clear: bool = Field(
         description="Query đủ rõ chưa"
     )
 
     rewritten_query: Optional[str] = Field(
+        default=None,
         description="Query rewrite"
     )
 
     clarification_question: Optional[str] = Field(
+        default=None,
         description="Câu hỏi hỏi thêm"
+    )
+
+    direct_answer: Optional[str] = Field(
+        default=None,
+        description="Câu trả lời trực tiếp khi không cần tìm địa điểm"
     )
 
     category: Optional[str] = Field(
@@ -249,24 +259,32 @@ def preferences_from_backend_profile(
     if not profile:
         return []
 
-    raw_values: List[Any] = list(profile.get("tags") or [])
+    raw_values: List[tuple[str, Any]] = [
+        ("external_tag", value) for value in (profile.get("tags") or [])
+    ]
     hobbies = profile.get("hobby_preferences") or {}
     if isinstance(hobbies, dict):
-        raw_values.extend(hobbies.get("destinations") or [])
-        raw_values.extend(hobbies.get("vibes") or [])
+        raw_values.extend(
+            ("destination_preference", value)
+            for value in (hobbies.get("destinations") or [])
+        )
+        raw_values.extend(
+            ("vibe_preference", value)
+            for value in (hobbies.get("vibes") or [])
+        )
 
     now = datetime.now(timezone.utc).isoformat()
     preferences: List[UserPreference] = []
     seen = set()
-    for raw_value in raw_values:
-        attribute = canonical_attribute(str(raw_value))
-        if not attribute or attribute in seen:
+    for facet, raw_value in raw_values:
+        key = (facet, json.dumps(raw_value, ensure_ascii=False, sort_keys=True))
+        if raw_value in (None, "") or key in seen:
             continue
-        seen.add(attribute)
+        seen.add(key)
         preferences.append(UserPreference(
             user_id=user_id,
-            attribute=attribute,
-            value=True,
+            facet=facet,
+            value=raw_value,
             score=0.30,
             confidence=0.80,
             observation_count=1,
@@ -279,13 +297,13 @@ def preferences_from_backend_profile(
         if not isinstance(place, dict):
             continue
         venue = place.get("placeId") or place.get("name")
-        key = ("venue.liked", str(venue))
+        key = ("liked_venue", str(venue))
         if not venue or key in seen:
             continue
         seen.add(key)
         preferences.append(UserPreference(
             user_id=user_id,
-            attribute="venue.liked",
+            facet="liked_venue",
             value=venue,
             score=0.30,
             confidence=0.80,
@@ -304,14 +322,13 @@ def combined_preferences(state: AgentState, store) -> List[UserPreference]:
         minimum_abs_score=0.10,
     )
     result = list(stored)
-    existing = {(item.attribute, json.dumps(item.value, sort_keys=True)) for item in stored}
+    existing = {(item.facet, json.dumps(item.value, sort_keys=True)) for item in stored}
     for item in state.get("external_preferences") or []:
-        key = (item.attribute, json.dumps(item.value, sort_keys=True))
+        key = (item.facet, json.dumps(item.value, sort_keys=True))
         if key not in existing:
             result.append(item)
             existing.add(key)
     return result
-
 
 def get_search_query(extraction: AgentExtraction) -> Optional[str]:
     """Lấy query tìm kiếm từ extraction.
@@ -504,59 +521,29 @@ def normalize_user_text(text: str) -> str:
 def ensure_search_requirements(
         extraction: AgentExtraction
 ) -> AgentExtraction:
-    """
-    Bảo vệ luồng search: chỉ cho search khi LLM đã xác định được cả loại địa
-    điểm chính và khu vực/địa chỉ. Không dùng pattern cố định; chỉ validate
-    các field structured output mà LLM trả về.
-    """
-    missing_fields = list(extraction.missing_fields)
-
-    if not extraction.category and "category" not in missing_fields:
-        missing_fields.append("category")
-
-    if not extraction.location and "location" not in missing_fields:
-        missing_fields.append("location")
-
-    if missing_fields or not extraction.is_clear:
-        extraction.is_clear = False
-        extraction.rewritten_query = None
-        extraction.missing_fields = missing_fields
-
-        if not extraction.clarification_question:
-            first_missing = missing_fields[0] if missing_fields else None
-            if first_missing in {"category", "venue_type"}:
-                extraction.clarification_question = (
-                    f"Bạn muốn tìm loại địa điểm nào ở {extraction.location}?"
-                )
-            elif first_missing == "location":
-                extraction.clarification_question = (
-                    f"Bạn muốn tìm {extraction.category} ở khu vực nào?"
-                )
-            elif first_missing == "group_size":
-                extraction.clarification_question = (
-                    "Bạn đi bao nhiêu người để mình chọn quán phù hợp?"
-                )
-            elif first_missing == "visit_time":
-                extraction.clarification_question = (
-                    "Bạn dự định đi vào thời điểm nào (sáng, trưa, tối hay cuối tuần)?"
-                )
-            elif first_missing == "budget":
-                extraction.clarification_question = (
-                    "Ngân sách dự kiến của bạn khoảng bao nhiêu mỗi người?"
-                )
-            else:
-                extraction.clarification_question = (
-                    "Bạn có thể cho mình thêm thông tin để tìm quán phù hợp hơn không?"
-                )
-
+    """Đồng bộ decision mà không bắt buộc category/location cố định."""
+    if extraction.decision == "search" and extraction.rewritten_query:
+        extraction.is_clear = True
+        extraction.clarification_question = None
+        extraction.direct_answer = None
         return extraction
 
-    if extraction.is_clear and not extraction.rewritten_query:
-        extraction.rewritten_query = " ".join([
-            extraction.category,
-            extraction.location
-        ])
+    extraction.is_clear = False
+    extraction.rewritten_query = None
+    if extraction.decision == "answer":
+        extraction.missing_fields = []
+        extraction.clarification_question = None
+        if not extraction.direct_answer:
+            extraction.direct_answer = (
+                "Mình có thể hỗ trợ tìm và so sánh địa điểm khi bạn cần nhé."
+            )
+        return extraction
 
+    extraction.decision = "clarify"
+    if not extraction.clarification_question:
+        extraction.clarification_question = (
+            "Bạn có thể nói thêm một chi tiết quan trọng để mình tìm đúng hơn không?"
+        )
     return extraction
 
 
@@ -766,19 +753,15 @@ def analyze_and_extract(state: AgentState):
         summary,
     )
     response = AgentExtraction(
+        decision=intent.decision,
         is_clear=intent.is_clear,
         rewritten_query=intent.search_query,
         clarification_question=intent.clarification_question,
+        direct_answer=intent.direct_answer,
         category=intent.venue_type,
         location=intent.location,
-        preferences=[
-            *intent.hard_constraints,
-            *intent.soft_preferences,
-        ],
-        missing_fields=[
-            "category" if field == "venue_type" else field
-            for field in intent.missing_fields
-        ],
+        preferences=[item.text for item in intent.requirements],
+        missing_fields=intent.missing_fields,
     )
 
     session_id = state.get("session_id")
@@ -818,7 +801,7 @@ def fetch_real_data_from_api(
         "current_extraction"
     ]
 
-    if not extraction.is_clear:
+    if extraction.decision != "search" or not extraction.is_clear:
 
         return {
             "real_api_response": None
@@ -855,6 +838,7 @@ def fetch_real_data_from_api(
         )
 
         intent = state.get("current_intent") or SessionIntent(
+            decision="search",
             is_clear=extraction.is_clear,
             search_query=query,
             venue_type=extraction.category,
@@ -876,6 +860,7 @@ def fetch_real_data_from_api(
             structured_preferences,
             user_id,
             personalization_store,
+            get_llm(),
         )[:5]
 
         print(
@@ -921,9 +906,16 @@ def provide_additional_info(
         "current_extraction"
     ]
 
-    # NEED MORE INFO
+    intent = state.get("current_intent")
+    if intent and intent.decision == "answer":
+        return {
+            "messages": [
+                AIMessage(content=intent.direct_answer or extraction.direct_answer or "")
+            ]
+        }
 
-    if not extraction.is_clear:
+    # NEED MORE INFO
+    if extraction.decision == "clarify" or not extraction.is_clear:
 
         question = (
             extraction
@@ -978,6 +970,7 @@ def provide_additional_info(
     """
 
     intent = state.get("current_intent") or SessionIntent(
+        decision="search",
         is_clear=True,
         search_query=search_query,
         venue_type=extraction.category,
@@ -1039,7 +1032,7 @@ def should_continue(state: AgentState):
         "current_extraction"
     )
 
-    if extraction and not extraction.is_clear:
+    if extraction and extraction.decision != "search":
         return "ask_user"
 
     return "search"
@@ -1183,7 +1176,7 @@ def run_agent(
             previous_results,
         )
         for observation in observations:
-            if observation.attribute == "venue.liked":
+            if observation.facet == "liked_venue":
                 selected_place = observation.context.get("venue")
                 if not selected_place:
                     continue
@@ -1203,8 +1196,30 @@ def run_agent(
                 )
                 break
         apply_observations(observations, personalization_store)
-    except Exception as e:
-        print("CONTROLLED PROFILE UPDATE ERROR")
+    except Exception as error:
+        print(f"CONTROLLED PROFILE UPDATE ERROR: {type(error).__name__}")
+
+    # A repeated request can be an implicit preference even when the user never
+    # says "I like". Aggregate only after a search turn and keep the evidence
+    # requirement in validator (three distinct user-text events).
+    current_intent = state.get("current_intent")
+    if current_intent and current_intent.decision == "search":
+        try:
+            recent_user_events = personalization_store.list_user_text_events(
+                user_id,
+                limit=30,
+            )
+            repeated_observations = extract_repeated_request_observations(
+                get_llm(),
+                user_id,
+                recent_user_events,
+            )
+            apply_observations(repeated_observations, personalization_store)
+        except Exception as error:
+            print(
+                "REPEATED PREFERENCE AGGREGATION ERROR: "
+                f"{type(error).__name__}"
+            )
 
     bot_event_id = f"msg_{uuid.uuid4().hex}"
     personalization_store.record_event(
@@ -1251,7 +1266,7 @@ def run_agent(
 
     # NEED MORE INFO
 
-    if extraction and not extraction.is_clear:
+    if extraction and extraction.decision == "clarify":
 
         response = {
             "status":

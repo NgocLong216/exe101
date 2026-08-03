@@ -3,50 +3,35 @@ import json
 from typing import Any, Dict, List, Optional
 
 from .schemas import (
+    NormalizedEvent,
     PreferenceObservation,
     PreferenceObservationBatch,
     RecommendationRound,
     SessionIntent,
 )
-from .taxonomy import ATTRIBUTE_TERMS
+from .taxonomy import normalize_facet
 
 
-CLARIFICATION_QUESTIONS = {
-    "venue_type": "Bạn muốn tìm loại địa điểm nào?",
-    "location": "Bạn muốn tìm ở khu vực nào?",
-}
-
-
-def require_complete_search_brief(intent: SessionIntent) -> SessionIntent:
-    """Require a place type and area; let the LLM judge all other details."""
-    missing = []
-    if not intent.venue_type:
-        missing.append("venue_type")
-    if not intent.location:
-        missing.append("location")
-    # The LLM may expose its own semantic gaps (for example ``preference`` or
-    # ``occasion``). Preserve those instead of imposing a fixed form.
-    for field in intent.missing_fields:
-        if field not in missing:
-            missing.append(field)
-    intent.missing_fields = missing
-    if missing:
-        intent.is_clear = False
-        intent.search_query = None
-        if missing[0] in CLARIFICATION_QUESTIONS:
-            intent.clarification_question = CLARIFICATION_QUESTIONS[missing[0]]
-    elif intent.is_clear:
-        # SerpAPI is deliberately queried broadly.  Visit details are used by
-        # the controlled backend ranking/filtering step, never appended here.
-        intent.search_query = f"{intent.venue_type} {intent.location}"
-    else:
-        intent.search_query = None
+def normalize_intent_decision(intent: SessionIntent) -> SessionIntent:
+    """Kiểm tra output hành động mà không áp checklist category/location."""
+    # SessionIntent's model validator handles consistency. Revalidate because
+    # structured-output adapters may return a model that callers later mutate.
+    intent = SessionIntent.model_validate(intent.model_dump())
+    if intent.decision == "clarify" and not intent.clarification_question:
+        intent.clarification_question = (
+            "Bạn có thể nói thêm một chi tiết quan trọng để mình tìm đúng hơn không?"
+        )
+    if intent.decision == "answer" and not intent.direct_answer:
+        intent.direct_answer = (
+            "Mình hiểu đây chưa phải yêu cầu tìm địa điểm. Bạn có thể nói rõ "
+            "điều bạn muốn mình hỗ trợ thêm nhé."
+        )
     return intent
 
 
 def _stable_observation_id(
     user_id: str,
-    attribute: str,
+        facet: str,
     value: Any,
     direction: str,
     evidence_event_ids: List[str],
@@ -57,7 +42,7 @@ def _stable_observation_id(
     SHA-256 rút gọn, ổn định giữa các lần chạy với cùng dữ liệu.
     """
     source = json.dumps(
-        [user_id, attribute, value, direction, sorted(evidence_event_ids)],
+        [user_id, facet, value, direction, sorted(evidence_event_ids)],
         ensure_ascii=False,
         sort_keys=True,
     )
@@ -73,9 +58,12 @@ def ensure_observation_ids(
     ``observation_id``; phục vụ insert idempotent vào SQLite.
     """
     for observation in observations:
+        normalized_facet = normalize_facet(observation.facet)
+        if normalized_facet:
+            observation.facet = normalized_facet
         observation.observation_id = _stable_observation_id(
             observation.user_id,
-            observation.attribute,
+            observation.facet,
             observation.value,
             observation.direction,
             observation.evidence_event_ids,
@@ -92,13 +80,14 @@ def safe_session_intent_failure(
     địa điểm và khu vực; chatbot nhờ vậy hỏi lại thay vì tìm kiếm mơ hồ.
     """
     return SessionIntent(
+        decision="clarify",
         is_clear=False,
         search_query=None,
         clarification_question=(
             "Mình chưa phân tích được yêu cầu. Bạn vui lòng cho biết "
             "loại địa điểm và khu vực muốn tìm."
         ),
-        missing_fields=["venue_type", "location"],
+        missing_fields=[],
         evidence_event_ids=[evidence_event_id] if evidence_event_id else [],
     )
 
@@ -113,8 +102,8 @@ def extract_session_intent(
     """Dùng LLM trích intent tạm thời từ tin hiện tại và ngữ cảnh.
 
     Input: LLM, user message, event ID, ngữ cảnh gần và summary cũ. Output:
-    ``SessionIntent`` đã kiểm tra tối thiểu venue/location. Khi lỗi LLM, trả
-    intent an toàn để luồng chat vẫn tiếp tục được.
+    ``SessionIntent`` có quyết định search/clarify/answer. Khi lỗi LLM, trả
+    intent an toàn để luồng chat hỏi lại thay vì tự đoán.
     """
     from langchain_core.messages import HumanMessage, SystemMessage
 
@@ -125,28 +114,26 @@ def extract_session_intent(
     Nếu user đang trả lời câu hỏi ở lượt trước, giữ lại venue_type/location
     và các thông tin đã biết trong recent conversation.
 
-    venue_type và location là hai thông tin tối thiểu bắt buộc.
-    Với các đặc điểm còn lại (không gian, tiện ích, mục đích, ngân sách,
-    số người, thời điểm...), tự đánh giá bằng ngữ cảnh xem user đã nói đủ để
-    đưa gợi ý hữu ích chưa. Không dùng checklist cố định và không hỏi những
-    thông tin không cần thiết. Nếu cần hỏi thêm, chỉ hỏi một câu tự nhiên về
-    chi tiết có ảnh hưởng nhiều nhất đến gợi ý.
+    Không dùng checklist cố định. Tự chọn đúng một decision:
+    - search: yêu cầu hiện tại đã đủ để tạo một Google Maps query hữu ích.
+    - clarify: còn mơ hồ đến mức tìm ngay có khả năng trả sai loại kết quả;
+      chỉ hỏi một câu về chi tiết có ảnh hưởng lớn nhất.
+    - answer: message là hội thoại/câu hỏi không cần tìm Google Maps.
 
-    Quy tắc ra quyết định quan trọng: nếu mới chỉ có venue_type và location
-    (ví dụ: "cà phê quận 1") mà chưa có bất kỳ tín hiệu nào về nhu cầu,
-    mục đích hoặc đặc tính mong muốn, hãy đặt is_clear=false. Đặt
-    missing_fields=["preference"] và hỏi một câu ngắn, mở, chẳng hạn:
-    "Bạn ưu tiên không gian để làm việc, trò chuyện hay check-in?".
-    Khi user đã nêu ít nhất một tín hiệu hữu ích, hãy tự đánh giá theo toàn bộ
-    hội thoại xem có cần hỏi thêm hay có thể tìm kiếm; không yêu cầu người
-    dùng trả lời theo một biểu mẫu cố định.
-    - hard_constraints: điều bắt buộc
-    - soft_preferences: tiêu chí ưu tiên
+    Location, loại địa điểm, ngân sách, thời gian hay mục đích đều KHÔNG phải
+    field bắt buộc tuyệt đối. Ví dụ "quán cà phê gần tôi" có thể search nếu
+    query giữ nguyên ý "near me"; "ăn gì đó ngon" có thể cần clarify.
+
+    Nếu decision=search, search_query phải là query ngắn nhưng đủ nghĩa cho
+    Google Maps và có thể chứa các tín hiệu quan trọng/searchable. Nếu
+    decision=clarify, trả clarification_question. Nếu decision=answer, trả
+    direct_answer.
+
+    requirements là danh sách tiêu chí tự do có evidence_quote, phân loại
+    priority=hard hoặc soft theo đúng lời user. Không cần ánh xạ taxonomy.
 
     Không biến session intent thành sở thích dài hạn.
     Không tự thêm dữ liệu không có bằng chứng.
-    search_query chỉ gồm loại địa điểm và khu vực.
-    Nếu thiếu venue_type hoặc location, đặt is_clear=false và hỏi cụ thể.
     evidence_event_ids phải chứa ID message hiện tại.
     """
     try:
@@ -172,7 +159,7 @@ def extract_session_intent(
             ]
         )
         intent.evidence_event_ids = [evidence_event_id]
-        return require_complete_search_brief(intent)
+        return normalize_intent_decision(intent)
     except Exception:
         return safe_session_intent_failure(evidence_event_id)
 
@@ -202,7 +189,10 @@ def extract_preference_observations(
     chỉ là scope=session. Không dùng lời bot làm bằng chứng.
 
     Mỗi observation phải:
-    - dùng attribute thuộc taxonomy được cung cấp
+    - facet là một nhãn ngắn, ổn định, mô tả chiều ý nghĩa (ví dụ
+      atmosphere, amenity, cuisine, price_sensitivity, occasion, liked_venue).
+      Facet là schema mở: không bị giới hạn bởi danh sách có sẵn.
+    - value giữ nội dung cụ thể mà user thích/không thích
     - giữ evidence_event_ids là message ID hiện tại
     - evidence_quotes phải chứa một đoạn trích nguyên văn từ user message,
       key là đúng evidence event ID
@@ -216,7 +206,6 @@ def extract_preference_observations(
 
     Nếu không có preference có bằng chứng, trả danh sách rỗng.
     """
-    taxonomy = sorted(ATTRIBUTE_TERMS)
     candidates = [
         {
             "position": position,
@@ -236,7 +225,6 @@ def extract_preference_observations(
                 content=f"""
                 User id: {user_id}
                 Evidence event id: {evidence_event_id}
-                Allowed taxonomy: {json.dumps(taxonomy, ensure_ascii=False)}
                 Last shown candidates: {json.dumps(candidates, ensure_ascii=False)}
                 User message: {user_message}
                 """
@@ -262,7 +250,7 @@ def extract_preference_observations(
             observations.append(
                 PreferenceObservation(
                     user_id=user_id,
-                    attribute="venue.liked",
+                    facet="liked_venue",
                     value=selected_value,
                     direction="positive",
                     strength=0.65,
@@ -275,6 +263,83 @@ def extract_preference_observations(
                 )
             )
 
+    return ensure_observation_ids(observations)
+
+
+def extract_repeated_request_observations(
+    llm: Any,
+    user_id: str,
+    user_events: List[NormalizedEvent],
+    limit: int = 3,
+) -> List[PreferenceObservation]:
+    """Tìm sở thích gián tiếp từ ít nhất ba user request có nghĩa tương tự.
+
+    Input: LLM, user ID và chỉ user-text events theo thời gian. Output: tối đa
+    ``limit`` long-term observation source ``repeated_request``. Không tự tạo
+    observation từ bot text; validator vẫn kiểm quote/event trước khi profile
+    được cập nhật.
+    """
+    if len(user_events) < 3:
+        return []
+
+    from langchain_core.messages import HumanMessage, SystemMessage
+
+    history = [
+        {
+            "event_id": event.event_id,
+            "text": str(event.payload.get("text") or ""),
+            "timestamp": event.timestamp,
+        }
+        for event in user_events
+        if str(event.payload.get("text") or "").strip()
+    ]
+    if len(history) < 3:
+        return []
+
+    prompt = """
+    Bạn là bộ aggregate preference từ lịch sử YÊU CẦU của một user.
+
+    Hãy chỉ tạo observation khi cùng một nhu cầu/hành vi xuất hiện với nghĩa
+    tương tự ở ít nhất BA user events khác nhau. User không cần dùng từ "thích"
+    hay "ưu tiên"; ví dụ ba lần tìm chỗ ít ồn để làm việc có thể là một pattern.
+
+    Không tạo preference từ một event đơn lẻ. Không suy ra từ bot response,
+    candidate được hiển thị, hay thông tin không có trong user text. Không tạo
+    repeated observation nếu một evidence event đã phát biểu preference dài hạn
+    trực tiếp như "mình luôn thích..." hoặc "mình ưu tiên..."; trường hợp đó đã
+    được extractor từng message xử lý.
+
+    Mỗi observation phải:
+    - có facet ngắn, ổn định nhưng schema mở; value mô tả nhu cầu lặp lại;
+    - source=repeated_request và scope=long_term;
+    - có ít nhất 3 evidence_event_ids từ danh sách được cung cấp;
+    - có evidence_quotes nguyên văn tương ứng với TỪNG event ID;
+    - chỉ nêu điều được các câu user cùng hỗ trợ, không tự thêm dữ liệu.
+
+    Nếu không có pattern đủ mạnh, trả observations rỗng.
+    """
+    structured = llm.with_structured_output(PreferenceObservationBatch)
+    batch = structured.invoke(
+        [
+            SystemMessage(content=prompt),
+            HumanMessage(
+                content=json.dumps(
+                    {"user_id": user_id, "user_events": history},
+                    ensure_ascii=False,
+                )
+            ),
+        ]
+    )
+    observations = []
+    for observation in batch.observations[:max(1, limit)]:
+        observation.user_id = user_id
+        observation.source = "repeated_request"
+        observation.scope = "long_term"
+        observation.context = {
+            **observation.context,
+            "aggregation": "repeated_user_requests",
+        }
+        observations.append(observation)
     return ensure_observation_ids(observations)
 
 
@@ -328,7 +393,7 @@ def extract_historical_preference_observations(
 
     Yêu cầu một lần phải là scope=session và sẽ không cập nhật profile.
     Không dùng nội dung bot làm evidence. Map chỉ là impression.
-    Mỗi long_term observation phải dùng attribute trong taxonomy, trỏ tới
+    Mỗi observation dùng facet ngắn, ổn định nhưng schema mở; phải trỏ tới
     đúng event ID và kèm evidence_quotes nguyên văn cho từng event ID.
     repeated_request phải có ít nhất 3 evidence event IDs.
     Không suy diễn location trong một request thành location preference dài hạn.
@@ -341,9 +406,6 @@ def extract_historical_preference_observations(
             HumanMessage(
                 content=f"""
                 User id: {user_id}
-                Allowed taxonomy:
-                {json.dumps(sorted(ATTRIBUTE_TERMS), ensure_ascii=False)}
-
                 Historical rounds:
                 {json.dumps(history, ensure_ascii=False)}
                 """

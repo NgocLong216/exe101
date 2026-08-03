@@ -85,7 +85,7 @@ def apply_observation(
         old_confidence = current.confidence if current else 0.0
         confidence = max(
             old_confidence * 0.90,
-            observation.confidence * source_weight,
+            observation.confidence,
         )
         count = (current.observation_count if current else 0) + 1
 
@@ -98,7 +98,7 @@ def apply_observation(
 
         return UserPreference(
             user_id=observation.user_id,
-            attribute=observation.attribute,
+            facet=observation.facet,
             value=observation.value,
             score=score,
             confidence=confidence,
@@ -159,7 +159,7 @@ def profile_prompt_summary(
     for preference in preferences:
         sentiment = "thích" if preference.score > 0 else "không thích"
         lines.append(
-            f"- {sentiment} {preference.attribute} "
+            f"- {sentiment} {preference.facet}: {preference.value} "
             f"(score={preference.score:.2f}, confidence={preference.confidence:.2f})"
         )
     return "\n".join(lines)

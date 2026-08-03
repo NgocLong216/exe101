@@ -4,6 +4,7 @@ from .schemas import (
     NormalizedEvent,
     PreferenceObservation,
     RecommendationRound,
+    SearchRequirement,
     SessionIntent,
     UserPreference,
 )
@@ -13,6 +14,7 @@ __all__ = [
     "NormalizedEvent",
     "PreferenceObservation",
     "RecommendationRound",
+    "SearchRequirement",
     "SessionIntent",
     "UserPreference",
     "PersonalizationStore",

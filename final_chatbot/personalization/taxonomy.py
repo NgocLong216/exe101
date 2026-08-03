@@ -1,55 +1,15 @@
+"""Dynamic text normalization helpers for free-form personalization facets.
+
+The original implementation contained an allow-list of venue attributes.  The
+current pipeline intentionally accepts new facets while keeping their storage
+keys stable and safe.
+"""
+
+import json
 import re
-from typing import Any, Dict, Iterable, Optional
+import unicodedata
+from typing import Any, Dict, Optional
 
-
-ATTRIBUTE_TERMS: Dict[str, set[str]] = {
-    "category.cafe": {"cà phê", "cafe", "coffee"},
-    "category.bbq": {"quán nướng", "đồ nướng", "bbq", "lẩu nướng"},
-    "category.buffet": {"buffet"},
-    "category.japanese": {
-        "đồ nhật",
-        "nhà hàng nhật",
-        "nhật bản",
-        "sushi",
-        "izakaya",
-        "japanese",
-    },
-    "category.vegetarian": {"quán chay", "đồ chay", "buffet chay", "món chay"},
-    "category.milk_tea": {"trà sữa", "milk tea"},
-    "category.brunch": {"brunch"},
-    "amenity.wifi": {"wifi", "wi-fi", "wi fi", "mạng ổn"},
-    "amenity.restroom": {"nhà vệ sinh", "restroom", "toilet"},
-    "amenity.bar": {"quầy bar", "bar tại chỗ", "bar on site"},
-    "atmosphere.cozy": {"ấm cúng", "cozy", "cosy"},
-    "atmosphere.quiet": {"yên tĩnh", "quiet", "ít ồn"},
-    "atmosphere.romantic": {"lãng mạn", "romantic"},
-    "atmosphere.upscale": {"sang trọng", "upscale"},
-    "atmosphere.trendy": {"hợp xu hướng", "trendy", "trending"},
-    "atmosphere.casual": {"thoải mái", "casual"},
-    "atmosphere.japanese_anime": {"anime", "hầu gái", "maid"},
-    "constraint.high_rating": {"rating cao", "đánh giá cao", "rated cao"},
-    "constraint.many_reviews": {"nhiều đánh giá", "nhiều review"},
-    "constraint.affordable": {
-        "giá phải chăng",
-        "giá rẻ",
-        "bình dân",
-        "affordable",
-    },
-}
-
-LOCATION_TERMS: Dict[str, set[str]] = {
-    "location.district_1": {"quận 1", "q1", "district 1"},
-    "location.district_3": {"quận 3", "q3", "district 3"},
-    "location.district_7": {"quận 7", "q7", "district 7"},
-    "location.thu_duc": {"thủ đức", "thu duc"},
-    "location.saigon_center": {
-        "trung tâm sài gòn",
-        "trung tâm saigon",
-        "gần trung tâm",
-    },
-}
-
-ATTRIBUTE_TERMS.update(LOCATION_TERMS)
 
 SOURCE_WEIGHTS = {
     "explicit_statement": 1.0,
@@ -65,71 +25,53 @@ UNCERTAIN_CONFIDENCE = 0.55
 
 
 def normalize_text(value: str) -> str:
-    """Chuẩn hóa text để so sánh: lowercase, ép string và gộp whitespace."""
+    """Lowercase và gộp whitespace để so sánh evidence/text ổn định."""
     return re.sub(r"\s+", " ", str(value or "").lower()).strip()
 
 
+def normalize_facet(value: str) -> Optional[str]:
+    """Chuẩn hóa tên facet tự do thành khóa ASCII ổn định, không dùng allow-list."""
+    raw = normalize_text(value)
+    if not raw:
+        return None
+    ascii_value = "".join(
+        character
+        for character in unicodedata.normalize("NFKD", raw)
+        if not unicodedata.combining(character)
+    )
+    normalized = re.sub(r"[^a-z0-9._]+", "_", ascii_value)
+    normalized = re.sub(r"[_.]{2,}", "_", normalized).strip("_.")
+    return normalized[:80] or None
+
+
 def canonical_attribute(attribute: str) -> Optional[str]:
-    """Ánh xạ attribute/từ đồng nghĩa về khóa taxonomy chuẩn.
-
-    Input: chuỗi do LLM hoặc caller cung cấp. Output: khóa chuẩn như
-    ``amenity.wifi`` hoặc ``None`` khi không thuộc taxonomy, để backend chặn
-    preference ngoài miền cho phép.
-    """
-    normalized = normalize_text(attribute).replace(" ", "_")
-    if normalized in ATTRIBUTE_TERMS or normalized == "venue.liked":
-        return normalized
-
-    raw = normalize_text(attribute)
-    for canonical, terms in ATTRIBUTE_TERMS.items():
-        if raw == canonical or raw in terms:
-            return canonical
-    return None
+    """Alias tương thích: canonicalization giờ chỉ chuẩn hóa, không chặn facet mới."""
+    return normalize_facet(attribute)
 
 
-def attribute_terms(attribute: str, value: Any = True) -> Iterable[str]:
-    """Trả các term dùng để so candidate với một attribute chuẩn.
-
-    Input: attribute và value. Output: term taxonomy; ``venue.liked`` dùng
-    chính ID/tên venue làm term thay vì một danh sách từ cố định.
-    """
-    if attribute == "venue.liked":
-        return [normalize_text(str(value))]
-    return ATTRIBUTE_TERMS.get(attribute, set())
+def preference_label(facet: str, value: Any) -> str:
+    """Biểu diễn preference tự do để semantic ranker có thể hiểu."""
+    if value is True:
+        return facet.replace("_", " ").replace(".", " ")
+    return (
+        f"{facet.replace('_', ' ').replace('.', ' ')}: "
+        f"{json.dumps(value, ensure_ascii=False) if not isinstance(value, str) else value}"
+    )
 
 
 def place_search_text(place: Dict[str, Any]) -> str:
-    """Gộp các trường có thể tìm kiếm của candidate thành một chuỗi chuẩn hóa."""
+    """Gộp metadata có thể tìm kiếm của candidate thành một chuỗi."""
     return normalize_text(
         " ".join(
             [
+                str(place.get("placeId") or ""),
                 str(place.get("name") or ""),
                 str(place.get("address") or ""),
                 str(place.get("type") or ""),
                 str(place.get("price") or ""),
+                str(place.get("hours") or ""),
                 " ".join(place.get("atmosphere") or []),
                 " ".join(place.get("amenities") or []),
             ]
         )
     )
-
-
-def attribute_matches_place(
-    attribute: str,
-    value: Any,
-    place: Dict[str, Any],
-) -> bool:
-    """Kiểm tra một preference có bằng chứng metadata trong candidate không.
-
-    Input: attribute chuẩn, value và dict địa điểm. Output: ``True`` nếu ID/tên
-    venue hoặc ít nhất một term taxonomy xuất hiện trong candidate; dùng bởi
-    bộ rank và filter, không phải để suy luận profile mới.
-    """
-    text = place_search_text(place)
-    if attribute == "venue.liked":
-        place_id = str(place.get("placeId") or "")
-        place_name = normalize_text(str(place.get("name") or ""))
-        expected = normalize_text(str(value))
-        return bool(expected and (expected == place_id or expected == place_name))
-
-    return any(term in text for term in attribute_terms(attribute, value))
