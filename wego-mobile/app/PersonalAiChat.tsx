@@ -1,7 +1,7 @@
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { getAuth } from "firebase/auth";
-import { off, onValue, push, ref, set } from "firebase/database";
-import { ArrowLeft, Bot, Send, Sparkles } from "lucide-react-native";
+import { off, onValue, push, ref, set, update } from "firebase/database";
+import { ArrowLeft, Bot, History, MessageSquare, Plus, Send, Sparkles, X } from "lucide-react-native";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -38,20 +38,48 @@ type ChatMessage = {
   }[];
 };
 
-const PERSONAL_SESSION_ID = "personal";
+type ChatSession = {
+  id: string;
+  title: string;
+  createdAt: number;
+  updatedAt: number;
+  legacy?: boolean;
+};
+
+const LEGACY_SESSION_ID = "personal";
+
+const createSessionId = (uid: string) =>
+  push(ref(db, `personal_ai_chats/${uid}`)).key ?? `chat-${Date.now()}`;
 
 export default function PersonalAiChat() {
   const { t } = useLanguage();
+  const { newChat } = useLocalSearchParams<{ newChat?: string }>();
   const insets = useSafeAreaInsets();
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [thinking, setThinking] = useState(false);
+  const [sessions, setSessions] = useState<ChatSession[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [historyVisible, setHistoryVisible] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const hasScrolledToLatestRef = useRef(false);
+  const activeSession = sessions.find((session) => session.id === activeSessionId);
+  const activeSessionIsLegacy = activeSession?.legacy === true;
+
+  const startNewChat = () => {
+    const user = getAuth().currentUser;
+    if (!user) return;
+    setActiveSessionId(createSessionId(user.uid));
+    setMessages([]);
+    setInput("");
+    setThinking(false);
+    setHistoryVisible(false);
+    hasScrolledToLatestRef.current = false;
+  };
 
   useEffect(() => {
-    hasScrolledToLatestRef.current = false;
-  }, []);
+    startNewChat();
+  }, [newChat]);
 
   useEffect(() => {
     if (messages.length === 0 || hasScrolledToLatestRef.current) return;
@@ -68,13 +96,56 @@ export default function PersonalAiChat() {
   useEffect(() => {
     const user = getAuth().currentUser;
     if (!user) {
-      setMessages([]);
+      setSessions([]);
       return;
     }
 
-    const messagesRef = ref(
-      db,
-      `personal_ai_chats/${user.uid}/${PERSONAL_SESSION_ID}`
+    const chatsRef = ref(db, `personal_ai_chats/${user.uid}`);
+    onValue(chatsRef, (snapshot) => {
+      const data = snapshot.val() as Record<string, any> | null;
+      if (!data) return setSessions([]);
+
+      const loadedSessions = Object.entries(data).flatMap(([id, value]) => {
+        if (!value || typeof value !== "object") return [];
+        if (value.messages) {
+          return [{
+            id,
+            title: value.title || t('newChat'),
+            createdAt: value.createdAt || value.updatedAt || 0,
+            updatedAt: value.updatedAt || value.createdAt || 0,
+          }];
+        }
+
+        // Preserve the old single-session chat created by previous app versions.
+        if (id === LEGACY_SESSION_ID) {
+          const legacyMessages = Object.values(value) as ChatMessage[];
+          const firstUserMessage = legacyMessages.find((message) => message.role === "user");
+          const timestamps = legacyMessages.map((message) => message.timestamp || 0);
+          return [{
+            id,
+            title: firstUserMessage?.text || t('previousChat'),
+            createdAt: Math.min(...timestamps),
+            updatedAt: Math.max(...timestamps),
+            legacy: true,
+          }];
+        }
+        return [];
+      }).sort((a, b) => b.updatedAt - a.updatedAt);
+
+      setSessions(loadedSessions);
+    });
+
+    return () => off(chatsRef);
+  }, [t]);
+
+  useEffect(() => {
+    const user = getAuth().currentUser;
+    if (!user || !activeSessionId) return;
+
+    hasScrolledToLatestRef.current = false;
+    const messagesRef = ref(db, activeSessionIsLegacy
+      ? `personal_ai_chats/${user.uid}/${activeSessionId}`
+      : `personal_ai_chats/${user.uid}/${activeSessionId}/messages`
     );
 
     onValue(messagesRef, (snapshot) => {
@@ -95,23 +166,32 @@ export default function PersonalAiChat() {
     });
 
     return () => off(messagesRef);
-  }, []);
+  }, [activeSessionId, activeSessionIsLegacy]);
 
   const saveChatMessage = async (
     message: Omit<ChatMessage, "id">
   ) => {
     const user = getAuth().currentUser;
-    if (!user) throw new Error("User is missing");
+    if (!user || !activeSessionId) throw new Error("User or session is missing");
 
-    const messagesRef = ref(
-      db,
-      `personal_ai_chats/${user.uid}/${PERSONAL_SESSION_ID}`
-    );
+    const session = sessions.find((item) => item.id === activeSessionId);
+    const sessionPath = `personal_ai_chats/${user.uid}/${activeSessionId}`;
+    const messagesRef = ref(db, session?.legacy ? sessionPath : `${sessionPath}/messages`);
     const newMessageRef = push(messagesRef);
 
     // Realtime Database does not accept undefined fields.
     const firebaseMessage = JSON.parse(JSON.stringify(message));
     await set(newMessageRef, firebaseMessage);
+
+    if (!session?.legacy) {
+      const now = message.timestamp;
+      const sessionUpdates: Record<string, string | number> = { updatedAt: now };
+      if (!session && message.role === "user") {
+        sessionUpdates.createdAt = now;
+        sessionUpdates.title = message.text.slice(0, 60);
+      }
+      await update(ref(db, sessionPath), sessionUpdates);
+    }
   };
 
   const sendMessage = async () => {
@@ -181,7 +261,43 @@ export default function PersonalAiChat() {
             <Text style={styles.title}>WeGo AI</Text>
             <Text style={styles.subtitle}>{t('personalAssistant')}</Text>
           </View>
+          <TouchableOpacity onPress={() => setHistoryVisible(true)} style={styles.headerButton}>
+            <History size={22} color="#172033" />
+          </TouchableOpacity>
+          <TouchableOpacity onPress={startNewChat} style={styles.headerButton}>
+            <Plus size={24} color="#172033" />
+          </TouchableOpacity>
         </View>
+
+        {historyVisible && (
+          <View style={styles.historyPanel}>
+            <View style={styles.historyHeader}>
+              <Text style={styles.historyTitle}>{t('chatHistory')}</Text>
+              <TouchableOpacity onPress={() => setHistoryVisible(false)} style={styles.headerButton}>
+                <X size={22} color="#172033" />
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity style={styles.newChatButton} onPress={startNewChat}>
+              <Plus size={20} color="#083A19" />
+              <Text style={styles.newChatText}>{t('newChat')}</Text>
+            </TouchableOpacity>
+            <ScrollView style={styles.sessionList}>
+              {sessions.map((session) => (
+                <TouchableOpacity
+                  key={session.id}
+                  style={[styles.sessionItem, session.id === activeSessionId && styles.activeSessionItem]}
+                  onPress={() => {
+                    setActiveSessionId(session.id);
+                    setHistoryVisible(false);
+                  }}
+                >
+                  <MessageSquare size={18} color="#475569" />
+                  <Text numberOfLines={2} style={styles.sessionTitle}>{session.title}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        )}
 
         <ScrollView
           ref={scrollRef}
@@ -284,7 +400,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#EEF2F6" },
   headerButton: { width: 42, height: 42, justifyContent: "center", alignItems: "center" },
   aiAvatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#1AF364", justifyContent: "center", alignItems: "center", marginLeft: 4 },
-  headerCopy: { marginLeft: 12 },
+  headerCopy: { marginLeft: 12, flex: 1 },
   title: { fontSize: 17, fontWeight: "700", color: "#0F172A" },
   subtitle: { fontSize: 12, color: "#64748B", marginTop: 2 },
   chat: { flex: 1, backgroundColor: "#F8FAFC" },
@@ -313,4 +429,13 @@ const styles = StyleSheet.create({
   input: { flex: 1, maxHeight: 110, minHeight: 44, borderRadius: 22, backgroundColor: "#F1F5F9", color: "#1E293B", fontSize: 15, paddingHorizontal: 16, paddingVertical: 11, marginRight: 9 },
   sendButton: { width: 44, height: 44, borderRadius: 22, backgroundColor: "#1AF364", justifyContent: "center", alignItems: "center" },
   sendDisabled: { backgroundColor: "#A7EFC0" },
+  historyPanel: { position: "absolute", zIndex: 10, top: 0, bottom: 0, left: 0, width: "86%", maxWidth: 360, backgroundColor: "#FFFFFF", borderRightWidth: 1, borderRightColor: "#E2E8F0", padding: 16, elevation: 12, shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 16, shadowOffset: { width: 4, height: 0 } },
+  historyHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
+  historyTitle: { fontSize: 20, fontWeight: "700", color: "#0F172A" },
+  newChatButton: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#E8FFF0", borderRadius: 14, paddingHorizontal: 14, paddingVertical: 13, marginBottom: 12 },
+  newChatText: { fontSize: 15, fontWeight: "700", color: "#083A19" },
+  sessionList: { flex: 1 },
+  sessionItem: { flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 13, marginBottom: 4 },
+  activeSessionItem: { backgroundColor: "#F1F5F9" },
+  sessionTitle: { flex: 1, fontSize: 14, lineHeight: 19, color: "#334155" },
 });
