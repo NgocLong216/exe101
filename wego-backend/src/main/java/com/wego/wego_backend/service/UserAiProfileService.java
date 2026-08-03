@@ -69,7 +69,15 @@ public class UserAiProfileService {
             long lastTimestamp = 0L;
 
             for (DataSnapshot session : root.getChildren()) {
-                for (DataSnapshot message : session.getChildren()) {
+                // New clients store session metadata beside a nested `messages` node.
+                // Fall back to the old layout where messages lived directly under the session.
+                DataSnapshot messages = session.hasChild("messages")
+                        ? session.child("messages")
+                        : session;
+                for (DataSnapshot message : messages.getChildren()) {
+                    if (!message.hasChild("role") || !message.hasChild("text")) {
+                        continue;
+                    }
                     totalMessages++;
                     String role = message.child("role").getValue(String.class);
                     Long timestamp = message.child("timestamp").getValue(Long.class);

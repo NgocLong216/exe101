@@ -816,7 +816,10 @@ export default function GoongWebMap({ latitude, longitude }: Props) {
             accessibilityRole="button"
             accessibilityLabel={t('openPersonalAi')}
             style={styles.aiChatButton}
-            onPress={() => router.push("/PersonalAiChat")}
+            onPress={() => router.push({
+              pathname: "/PersonalAiChat",
+              params: { newChat: String(Date.now()) },
+            })}
           >
             <Ionicons name="sparkles" size={24} color="#FFFFFF" />
           </TouchableOpacity>
