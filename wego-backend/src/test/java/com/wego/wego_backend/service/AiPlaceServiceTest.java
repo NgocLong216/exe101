@@ -104,6 +104,12 @@ class AiPlaceServiceTest {
 
         assertEquals("group-1", requestCaptor.getValue().getSessionId());
         assertEquals("firebase-user-1", requestCaptor.getValue().getUserId());
+        if ("http://premium-ai/chat".equals(expectedUrl)) {
+            assertEquals(
+                    java.util.List.of("cafe"),
+                    requestCaptor.getValue().getUserProfile().get("tags")
+            );
+        }
         assertEquals(10.7769, requestCaptor.getValue().getLatitude());
         assertEquals(106.7009, requestCaptor.getValue().getLongitude());
         assertEquals("Tìm quán cà phê", requestCaptor.getValue().getMessage());

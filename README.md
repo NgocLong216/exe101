@@ -150,14 +150,17 @@ pip install -r requirements.txt
 uvicorn app:app --reload --port 8001
 ```
 
+Premium service now uses `final_chatbot`. Spring sends the stable Firebase
+`userId` and the profile synchronized through Supabase. Combines that profile
+with its own auditable personalization data in `final_chatbot/personalization.db`;
+the old `final_chatbot` is no longer part of the runtime flow.
+
 Có thể đổi địa chỉ hai service bằng biến môi trường
 `AI_FREE_SERVICE_URL` và `AI_PREMIUM_SERVICE_URL`.
 
-Spring backend đọc lịch sử thật tại
-`personal_ai_chats/{firebaseUid}/{sessionId}` trong Firebase Realtime Database,
-tổng hợp profile và lưu vào bảng `user_ai_profiles` trên PostgreSQL/Supabase.
-Profile này được truyền cho `final_chatbot`; Python service không ghi profile
-vào Firebase.
+Với request premium, Spring đồng bộ profile từ Firebase vào bảng
+`user_ai_profiles` trên Supabase rồi truyền `userProfile` cho. Chatbot dùng
+profile đó để xếp hạng, đồng thời tiếp tục học từ lượt chat mới vào SQLite riêng.
 
 ---
 
