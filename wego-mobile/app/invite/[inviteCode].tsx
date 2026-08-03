@@ -15,10 +15,10 @@ import {
 import {
   ActivityIndicator,
 
-  Alert,
 
   View
 } from "react-native";
+import { Alert } from '@/components/ui/app-alert';
 
 import {
   saveInviteCode

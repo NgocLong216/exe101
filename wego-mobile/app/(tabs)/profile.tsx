@@ -16,7 +16,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Image,
   ActivityIndicator,
-  Alert,
   Linking,
   SafeAreaView,
   ScrollView,
@@ -26,6 +25,7 @@ import {
   TouchableOpacity,
   View
 } from 'react-native';
+import { Alert } from '@/components/ui/app-alert';
 
 const GREEN = '#22c55e';
 const LIGHT_GREEN_BG = '#f0fdf4';

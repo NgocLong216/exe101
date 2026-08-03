@@ -4,7 +4,6 @@ import { getAuth } from 'firebase/auth';
 import { ArrowLeft, Pencil } from 'lucide-react-native';
 import React, { useState } from 'react';
 import {
-    Alert,
     Image,
     KeyboardAvoidingView,
     Platform,
@@ -17,6 +16,7 @@ import {
     TouchableOpacity,
     View
 } from 'react-native';
+import { Alert } from '@/components/ui/app-alert';
 import { useLanguage } from '@/contexts/LanguageContext';
 export default function CreateGroupScreen() {
     const { t } = useLanguage();

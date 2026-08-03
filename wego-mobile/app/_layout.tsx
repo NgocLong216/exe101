@@ -10,6 +10,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
 import { TabBarVisibilityProvider } from '@/contexts/TabBarVisibility';
 import { LanguageProvider } from '@/contexts/LanguageContext';
+import { AppAlertProvider } from '@/components/ui/app-alert';
 
 import { AuthProvider } from '@/auth0/AuthContext';
 import AuthGate from '@/auth0/AuthGate';
@@ -68,6 +69,7 @@ export default function RootLayout() {
       <AuthProvider>
         <LanguageProvider>
           <ThemeProvider value={colorScheme === 'light' ? DarkTheme : DefaultTheme}>
+            <AppAlertProvider />
             <AuthGate />
             <TabBarVisibilityProvider>
             <Stack
