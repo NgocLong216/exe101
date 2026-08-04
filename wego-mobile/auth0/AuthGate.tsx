@@ -18,6 +18,8 @@ export default function AuthGate() {
 
   const isInviteRoute =
     pathname.startsWith('/invite');
+  const isPremiumRedeemRoute =
+    pathname.startsWith('/premium/redeem');
 
   // Chưa login
 
@@ -28,6 +30,7 @@ export default function AuthGate() {
     && pathname !== '/login'
 
     && !isInviteRoute
+    && !isPremiumRedeemRoute
 
   ) {
 

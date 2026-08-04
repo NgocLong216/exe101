@@ -56,6 +56,23 @@ export async function getAllUsers() {
     return res.json();
 }
 
+export type PremiumQr = {
+    redeemUrl: string;
+    qrCodeDataUrl: string;
+    expiresAt: string;
+    premiumDays: number;
+};
+
+export async function createPremiumQr(): Promise<PremiumQr> {
+    const headers = await getAuthHeader();
+    const res = await fetch(`${API_URL}/api/admin/premium-qr`, {
+        method: "POST",
+        headers,
+    });
+    if (!res.ok) throw new Error((await res.text()) || "Failed to create Premium QR");
+    return res.json();
+}
+
 export const getScheduleCount = async () => {
     const user = getAuth().currentUser;
 
