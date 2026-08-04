@@ -31,6 +31,11 @@
               "scheme": "https",
               "host": "wego-ten.vercel.app",
               "pathPrefix": "/invite"
+            },
+            {
+              "scheme": "https",
+              "host": "wego-ten.vercel.app",
+              "pathPrefix": "/premium"
             }
           ],
           "category": [

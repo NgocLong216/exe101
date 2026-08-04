@@ -3,6 +3,10 @@
     {
       "source": "/invite/:inviteCode",
       "destination": "/invite.html"
+    },
+    {
+      "source": "/premium/redeem",
+      "destination": "/premium.html"
     }
   ]
 }
