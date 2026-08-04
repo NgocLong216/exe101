@@ -55,14 +55,14 @@ function App() {
       <Toaster position="top-right" />
       <Routes>
         <Route path="/" element={<LoginPage setUser={setUser} />} />
-        <Route path="/home" element={<HomePage />} />
+        {/* <Route path="/home" element={<HomePage />} />
         <Route path="/groups" element={<MyGroupsPage />} />
         <Route path="/groups/create" element={<CreateGroupPage />} />
         <Route path="/groups/:groupId" element={<GroupDetailPage />} />
         <Route path="/invitations" element={<InvitationsPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/groups/:groupId/chat" element={<GroupChatPage />} />
-        <Route path="/groups/:groupId/ai-chat" element={<GroupAIChatPage />} />
+        <Route path="/groups/:groupId/ai-chat" element={<GroupAIChatPage />} /> */}
 
         <Route
           path="/admin"
