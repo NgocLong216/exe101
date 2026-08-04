@@ -178,6 +178,23 @@
                 </div>
             </div>
         </section>
+        <!-- Visit Counter -->
+        <section class="px-margin-mobile md:px-margin-desktop pb-xl" aria-label="Thống kê lượt truy cập">
+            <div class="max-w-7xl mx-auto">
+                <div
+                    class="glass-card max-w-sm mx-auto md:mx-0 px-6 py-5 rounded-2xl shadow-sm border border-surface-variant flex items-center gap-4">
+                    <div class="w-12 h-12 shrink-0 rounded-full bg-primary-container/20 flex items-center justify-center">
+                        <span class="material-symbols-outlined text-primary text-3xl" aria-hidden="true">visibility</span>
+                    </div>
+                    <div>
+                        <p class="font-label-lg text-on-surface-variant">Tổng lượt truy cập trang</p>
+                        <p id="visit-count" class="font-headline-md text-headline-md text-on-background" aria-live="polite">
+                            Đang tải...
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
         <!-- Features Section -->
         <section class="bg-surface-container-low py-xl px-margin-mobile md:px-margin-desktop">
             <div class="max-w-7xl mx-auto">
@@ -317,7 +334,32 @@
                 card.classList.add('transition-all', 'duration-700', 'opacity-0', 'translate-y-10');
                 observer.observe(card);
             });
+
+            updateVisitCount();
         });
+
+        async function updateVisitCount() {
+            const counter = document.getElementById('visit-count');
+            const counterUrl = 'https://api.counterapi.dev/v1/wego-app-landing-page/homepage';
+
+            try {
+                const isCountedInSession = sessionStorage.getItem('wego-homepage-visit-counted') === 'true';
+                const response = await fetch(`${counterUrl}${isCountedInSession ? '' : '/up'}`);
+                if (!response.ok) throw new Error('Không thể tải bộ đếm');
+
+                const data = await response.json();
+                const count = Number(data.count);
+                if (!Number.isFinite(count)) throw new Error('Dữ liệu bộ đếm không hợp lệ');
+
+                counter.textContent = count.toLocaleString('vi-VN');
+                if (!isCountedInSession) {
+                    sessionStorage.setItem('wego-homepage-visit-counted', 'true');
+                }
+            } catch (error) {
+                counter.textContent = 'Chưa thể cập nhật';
+                console.error(error);
+            }
+        }
     </script>
     <script src="js/layout.js"></script>
 </body>
