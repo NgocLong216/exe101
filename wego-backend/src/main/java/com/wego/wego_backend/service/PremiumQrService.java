@@ -45,7 +45,7 @@ public class PremiumQrService {
         code.setCreatedBy(adminUid);
         qrRepository.save(code);
 
-        String redeemUrl = "myapp:///premium/redeem?token=" + token;
+        String redeemUrl = "https://wego-ten.vercel.app/premium/redeem?token=" + token;
         return new PremiumQrResponse(redeemUrl, toQrDataUrl(redeemUrl), expiresAt, PREMIUM_DAYS);
     }
 
