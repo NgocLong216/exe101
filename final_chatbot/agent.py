@@ -238,6 +238,10 @@ class AgentState(TypedDict):
 
     current_intent: Optional[SessionIntent]
 
+    user_latitude: Optional[float]
+
+    user_longitude: Optional[float]
+
     user_id: Optional[str]
 
     session_id: Optional[str]
@@ -383,6 +387,17 @@ def profile_keywords(profile_summary: Optional[str]) -> List[str]:
         "dung",
         "dùng"
     }
+
+
+NEARBY_PATTERN = re.compile(
+    r"\b(gần đây|gần tôi|quanh đây|xung quanh|nearby|near by|near me|around me)\b",
+    re.IGNORECASE,
+)
+
+
+def requests_nearby_search(text: str) -> bool:
+    """Nhận diện yêu cầu tìm quanh vị trí hiện tại bằng tiếng Việt/Anh."""
+    return bool(NEARBY_PATTERN.search(text))
 
     words = re.findall(
         r"[\wÀ-ỹ]+",
@@ -737,6 +752,33 @@ def analyze_and_extract(state: AgentState):
 
     user_query = messages[-1].content
 
+    has_user_location = (
+        state.get("user_latitude") is not None
+        and state.get("user_longitude") is not None
+    )
+    if requests_nearby_search(content_text(user_query)) and not has_user_location:
+        clarification = (
+            "Mình cần quyền truy cập vị trí hiện tại để tìm các địa điểm gần bạn. "
+            "Bạn hãy bật chia sẻ vị trí rồi thử lại nhé."
+        )
+        return {
+            "current_intent": SessionIntent(
+                decision="clarify",
+                is_clear=False,
+                clarification_question=clarification,
+                missing_fields=["current_location"],
+                evidence_event_ids=[
+                    state.get("current_event_id") or "unknown-event"
+                ],
+            ),
+            "current_extraction": AgentExtraction(
+                decision="clarify",
+                is_clear=False,
+                clarification_question=clarification,
+                missing_fields=["current_location"],
+            ),
+        }
+
     summary = state.get(
         "summary",
         ""
@@ -832,9 +874,14 @@ def fetch_real_data_from_api(
     print("\nSEARCH START")
 
     try:
+        nearby_search = requests_nearby_search(
+            content_text(state["messages"][-1].content)
+        )
         places = fetch_serpapi_candidates(
             query,
             SERP_API_KEY,
+            latitude=state.get("user_latitude") if nearby_search else None,
+            longitude=state.get("user_longitude") if nearby_search else None,
         )
 
         intent = state.get("current_intent") or SessionIntent(
@@ -1106,6 +1153,8 @@ def run_agent(
         user_id: str,
         session_id: Optional[str] = None,
         user_profile: Optional[Dict[str, Any]] = None,
+        user_latitude: Optional[float] = None,
+        user_longitude: Optional[float] = None,
 ):
     """Chạy một lượt chat và cập nhật state phiên.
 
@@ -1148,6 +1197,8 @@ def run_agent(
     current_state["user_id"] = user_id
     current_state["session_id"] = active_session_id
     current_state["current_event_id"] = request_event_id
+    current_state["user_latitude"] = user_latitude
+    current_state["user_longitude"] = user_longitude
 
     state = current_state
 

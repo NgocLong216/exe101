@@ -54,7 +54,9 @@ def chat(req: ChatRequest):
         req.message,
         user_id,
         session_id,
-        req.userProfile
+        req.userProfile,
+        req.latitude,
+        req.longitude,
     )
 
     sessions[session_id] = new_state

@@ -159,6 +159,9 @@ NEARBY_PATTERN = re.compile(
     re.IGNORECASE
 )
 
+# Tâm và mức zoom mặc định phủ TP.HCM, dùng khi user không nêu địa điểm.
+DEFAULT_MAP_CENTER = "@10.8231,106.6297,11z"
+
 
 def requests_nearby_search(text: str) -> bool:
     return bool(NEARBY_PATTERN.search(text))
@@ -341,7 +344,8 @@ def fetch_real_data_from_api(
         params = {
             "engine": "google_maps",
             "q": query,
-            "api_key": SERP_API_KEY
+            "api_key": SERP_API_KEY,
+            "ll": DEFAULT_MAP_CENTER,
         }
 
         # mới thêm khúc này để lấy tọa độ
