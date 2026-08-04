@@ -3,6 +3,9 @@ from typing import Any, Dict, List
 import requests
 
 
+DEFAULT_MAP_CENTER = "@10.8231,106.6297,11z"
+
+
 def _safe_float(value: Any, default: float = 0.0) -> float:
     """Chuyển trường số SerpAPI sang float; lỗi hoặc thiếu trả ``default``."""
     try:
@@ -83,19 +86,26 @@ def fetch_serpapi_candidates(
     query: str,
     api_key: str,
     timeout: int = 30,
+    latitude: Any = None,
+    longitude: Any = None,
 ) -> List[Dict[str, Any]]:
     """Gọi Google Maps engine của SerpAPI và chuẩn hóa kết quả.
 
     Input: query rộng, API key, timeout giây. Output: candidate nội bộ; lỗi
     mạng hoặc HTTP được ``requests`` ném lên để node gọi quyết định phản hồi.
     """
+    params = {
+        "engine": "google_maps",
+        "q": query,
+        "api_key": api_key,
+        "ll": DEFAULT_MAP_CENTER,
+    }
+    if latitude is not None and longitude is not None:
+        params["ll"] = f"@{latitude},{longitude},14z"
+
     response = requests.get(
         "https://serpapi.com/search.json",
-        params={
-            "engine": "google_maps",
-            "q": query,
-            "api_key": api_key,
-        },
+        params=params,
         timeout=timeout,
     )
     response.raise_for_status()
