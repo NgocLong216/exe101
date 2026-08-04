@@ -1,6 +1,6 @@
-import { Search, MoreHorizontal, ChevronLeft, ChevronRight } from "lucide-react";
+import { Search, MoreHorizontal, ChevronLeft, ChevronRight, QrCode, Download, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { getAllUsers } from "../../services/adminService";
+import { createPremiumQr, getAllUsers, type PremiumQr } from "../../services/adminService";
 import { getDatabase, ref, onValue } from "firebase/database";
 
 const roleColors: Record<string, string> = {
@@ -18,6 +18,19 @@ export default function Users() {
       u.email.toLowerCase().includes(search.toLowerCase())
   );
   const [presence, setPresence] = useState<any>({});
+  const [premiumQr, setPremiumQr] = useState<PremiumQr | null>(null);
+  const [creatingQr, setCreatingQr] = useState(false);
+
+  const handleCreateQr = async () => {
+    setCreatingQr(true);
+    try {
+      setPremiumQr(await createPremiumQr());
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "Could not create QR code");
+    } finally {
+      setCreatingQr(false);
+    }
+  };
 
   useEffect(() => {
     const db = getDatabase();
@@ -57,11 +70,25 @@ export default function Users() {
           <h1 className="text-2xl font-bold text-slate-800">Users</h1>
           <p className="text-sm text-slate-500 mt-0.5">Manage and monitor all registered users.</p>
         </div>
-        {/* <button className="flex items-center gap-2 bg-slate-800 text-white px-4 py-2 rounded-xl text-sm font-semibold hover:bg-slate-700 transition-colors shadow-sm">
-          <UserPlus size={15} />
-          Add User
-        </button> */}
+        <button disabled={creatingQr} onClick={handleCreateQr} className="flex items-center gap-2 bg-slate-800 text-white px-4 py-2 rounded-xl text-sm font-semibold hover:bg-slate-700 disabled:opacity-60 transition-colors shadow-sm">
+          <QrCode size={15} />
+          {creatingQr ? "Creating..." : "Create 7-day Premium QR"}
+        </button>
       </div>
+
+      {premiumQr && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4" onClick={() => setPremiumQr(null)}>
+          <div className="relative w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-xl" onClick={(event) => event.stopPropagation()}>
+            <button aria-label="Close" onClick={() => setPremiumQr(null)} className="absolute right-4 top-4 text-slate-400 hover:text-slate-700"><X size={20} /></button>
+            <h2 className="text-xl font-bold text-slate-800">7-day Premium QR</h2>
+            <p className="mt-1 text-sm text-slate-500">One use only · expires {new Date(premiumQr.expiresAt).toLocaleString()}</p>
+            <img className="mx-auto my-5 w-64 rounded-xl border border-slate-100" src={premiumQr.qrCodeDataUrl} alt="One-time Premium QR code" />
+            <a href={premiumQr.qrCodeDataUrl} download="wego-premium-7-days.png" className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">
+              <Download size={16} /> Download QR
+            </a>
+          </div>
+        </div>
+      )}
 
       {/* Search & filter */}
       <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">

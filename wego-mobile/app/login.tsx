@@ -8,7 +8,9 @@ import { GoogleAuthProvider, signInWithCredential } from 'firebase/auth';
 
 import {
   clearInviteCode,
-  getInviteCode
+  getInviteCode,
+  clearPremiumToken,
+  getPremiumToken
 } from "@/utils/deepLinkStorage";
 import { router } from 'expo-router';
 import { auth } from '../firebase';
@@ -140,17 +142,28 @@ export default function LoginScreen() {
 
       const inviteCode =
         await getInviteCode();
+      const premiumToken = await getPremiumToken();
 
       if (!loginData.hobbyOnboardingCompleted) {
         if (inviteCode) await clearInviteCode();
+        if (premiumToken) await clearPremiumToken();
         router.replace({
           pathname: '/HobbyPreferences',
-          params: inviteCode ? { next: `/invite/${inviteCode}` } : {},
+          params: inviteCode
+            ? { next: `/invite/${inviteCode}` }
+            : premiumToken
+              ? { next: `/premium/redeem?token=${encodeURIComponent(premiumToken)}` }
+              : {},
         });
         return;
       }
 
-      if (inviteCode) {
+      if (premiumToken) {
+        await clearPremiumToken();
+        router.replace(`/premium/redeem?token=${encodeURIComponent(premiumToken)}` as any);
+      }
+
+      else if (inviteCode) {
 
         await clearInviteCode();
 
