@@ -10,6 +10,7 @@ public interface UserRepository extends JpaRepository<User, String> {
 
     Optional<User> findByEmail(String email);
     Optional<User> findByFirebaseUid(String firebaseUid);
+    List<User> findAllByStatusTrue();
     List<User> findByNameContainingIgnoreCaseAndStatusTrue(String name);
     Optional<User> findByFcmToken(String fcmToken);
 

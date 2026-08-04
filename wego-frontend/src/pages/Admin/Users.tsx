@@ -1,4 +1,4 @@
-import { Search, UserPlus, MoreHorizontal, ChevronLeft, ChevronRight } from "lucide-react";
+import { Search, MoreHorizontal, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { getAllUsers } from "../../services/adminService";
 import { getDatabase, ref, onValue } from "firebase/database";
@@ -39,7 +39,7 @@ export default function Users() {
       try {
         const data = await getAllUsers();
 
-        setUsers(data);
+        setUsers(data.filter((user: any) => user.status === true));
       } catch (error) {
         console.error(error);
       } finally {
@@ -82,7 +82,7 @@ export default function Users() {
         <table className="w-full">
           <thead>
             <tr className="bg-slate-50">
-              {["Name", "Role", "Status", "Joined", ""].map((h) => (
+              {["Name", "Role", "Plan", "Status", "Joined", ""].map((h) => (
                 <th key={h} className="text-left px-5 py-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
                   {h}
                 </th>
@@ -112,6 +112,11 @@ export default function Users() {
                   <td className="px-5 py-3.5">
                     <span className={`text-[10px] font-semibold px-2.5 py-1 rounded-full ${roleColors[user.role?.name]}`}>
                       {user.role?.name}
+                    </span>
+                  </td>
+                  <td className="px-5 py-3.5">
+                    <span className="text-xs font-semibold text-slate-600">
+                      {user.plan || "FREE"}
                     </span>
                   </td>
                   <td className="px-5 py-3.5">

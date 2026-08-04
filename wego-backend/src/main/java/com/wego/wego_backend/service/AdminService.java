@@ -43,7 +43,7 @@ public class AdminService {
 
         requireAdmin(currentUid);
 
-        return userRepository.findAll();
+        return userRepository.findAllByStatusTrue();
     }
 
     public UserCountResponse getUserCount(String currentUid) {
