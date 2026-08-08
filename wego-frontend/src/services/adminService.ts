@@ -88,6 +88,45 @@ export async function createPremiumQr(): Promise<PremiumQr> {
     return res.json();
 }
 
+const csvCell = (value: unknown) => {
+    let text = value == null ? "" : String(value);
+    if (/^[=+\-@]/.test(text)) text = `'${text}`;
+    return `"${text.replace(/"/g, '""')}"`;
+};
+
+export async function exportUsersReport() {
+    const users = await getAllUsers();
+    const columns = [
+        ["Firebase UID", (user: any) => user.firebaseUid],
+        ["Name", (user: any) => user.name],
+        ["Email", (user: any) => user.email],
+        ["Role", (user: any) => user.role?.name],
+        ["Plan", (user: any) => user.plan || "FREE"],
+        ["Plan expires at", (user: any) => user.planExpiresAt],
+        ["Status", (user: any) => user.status === true ? "ACTIVE" : "INACTIVE"],
+        ["Joined at", (user: any) => user.createdAt],
+        ["Premium payment image", (user: any) => user.premiumPaymentImageUrl],
+    ] as const;
+
+    const rows = [
+        columns.map(([heading]) => csvCell(heading)).join(","),
+        ...users.map((user: any) =>
+            columns.map(([, getValue]) => csvCell(getValue(user))).join(",")
+        ),
+    ];
+    const blob = new Blob(["\uFEFF", rows.join("\r\n")], {
+        type: "text/csv;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `wego-users-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+}
+
 export const getScheduleCount = async () => {
     const headers = await getAuthHeader();
 

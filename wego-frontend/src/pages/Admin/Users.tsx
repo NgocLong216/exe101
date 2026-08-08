@@ -1,6 +1,6 @@
 import { Search, MoreHorizontal, ChevronLeft, ChevronRight, QrCode, Download, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { createPremiumQr, getAllUsers, uploadPremiumPaymentImage, type PremiumQr } from "../../services/adminService";
+import { createPremiumQr, exportUsersReport, getAllUsers, uploadPremiumPaymentImage, type PremiumQr } from "../../services/adminService";
 import { getDatabase, ref, onValue } from "firebase/database";
 
 const roleColors: Record<string, string> = {
@@ -20,6 +20,7 @@ export default function Users() {
   const [presence, setPresence] = useState<any>({});
   const [premiumQr, setPremiumQr] = useState<PremiumQr | null>(null);
   const [creatingQr, setCreatingQr] = useState(false);
+  const [exportingReport, setExportingReport] = useState(false);
   const [uploadingUserId, setUploadingUserId] = useState<string | null>(null);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [openMenuUserId, setOpenMenuUserId] = useState<string | null>(null);
@@ -69,6 +70,17 @@ export default function Users() {
     }
   };
 
+  const handleExportReport = async () => {
+    setExportingReport(true);
+    try {
+      await exportUsersReport();
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "Could not export users report");
+    } finally {
+      setExportingReport(false);
+    }
+  };
+
   useEffect(() => {
     const db = getDatabase();
 
@@ -114,10 +126,16 @@ export default function Users() {
           <h1 className="text-2xl font-bold text-slate-800">Users</h1>
           <p className="text-sm text-slate-500 mt-0.5">Manage and monitor all registered users.</p>
         </div>
-        <button disabled={creatingQr} onClick={handleCreateQr} className="flex items-center gap-2 bg-slate-800 text-white px-4 py-2 rounded-xl text-sm font-semibold hover:bg-slate-700 disabled:opacity-60 transition-colors shadow-sm">
-          <QrCode size={15} />
-          {creatingQr ? "Creating..." : "Create 7-day Premium QR"}
-        </button>
+        <div className="flex items-center gap-2">
+          <button disabled={exportingReport} onClick={handleExportReport} className="flex items-center gap-2 border border-slate-200 bg-white text-slate-700 px-4 py-2 rounded-xl text-sm font-semibold hover:bg-slate-50 disabled:opacity-60 transition-colors shadow-sm">
+            <Download size={15} />
+            {exportingReport ? "Exporting..." : "Export report"}
+          </button>
+          <button disabled={creatingQr} onClick={handleCreateQr} className="flex items-center gap-2 bg-slate-800 text-white px-4 py-2 rounded-xl text-sm font-semibold hover:bg-slate-700 disabled:opacity-60 transition-colors shadow-sm">
+            <QrCode size={15} />
+            {creatingQr ? "Creating..." : "Create 7-day Premium QR"}
+          </button>
+        </div>
       </div>
 
       {premiumQr && (
