@@ -3,6 +3,7 @@ package com.wego.wego_backend.config;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseToken;
 import com.wego.wego_backend.entity.User;
+import com.wego.wego_backend.repository.RoleRepository;
 import com.wego.wego_backend.repository.UserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Component
@@ -23,6 +25,7 @@ public class FirebaseAuthenticationFilter extends OncePerRequestFilter {
 
     private final FirebaseAuth firebaseAuth;
     private final UserRepository userRepository;
+    private final RoleRepository roleRepository;
 
     @Override
     protected void doFilterInternal(
@@ -47,6 +50,9 @@ public class FirebaseAuthenticationFilter extends OncePerRequestFilter {
                             u.setEmail(decoded.getEmail());
                             u.setName(decoded.getName());
                             u.setAvatar(decoded.getPicture());
+                            u.setRole(roleRepository.findByName("USER")
+                                    .orElseThrow(() -> new IllegalStateException("Default USER role not found")));
+                            u.setCreatedAt(LocalDateTime.now());
                             return userRepository.save(u);
                         });
 

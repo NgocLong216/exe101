@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import Sidebar from "./Admin/Sidebar";
 import Navbar from "./Admin/Navbar";
 import Dashboard from "./Admin/Dashboard";
@@ -16,14 +17,26 @@ const pages: Record<Tab, ReactNode> = {
 };
 
 export default function AdminLayout() {
-  const [activeTab, setActiveTab] = useState<Tab>("dashboard");
+  const location = useLocation();
+  const navigate = useNavigate();
+  const requestedTab = location.hash.replace("#", "") as Tab;
+  const activeTab: Tab = requestedTab in pages ? requestedTab : "dashboard";
+
+  const handleTabChange = (tab: string) => {
+    if (!(tab in pages)) return;
+    navigate({
+      pathname: location.pathname,
+      search: location.search,
+      hash: `#${tab}`,
+    });
+  };
 
   return (
     <div className="flex h-screen bg-slate-50 overflow-hidden">
       {/* Sidebar */}
       <Sidebar
         activeTab={activeTab}
-        onTabChange={(tab) => setActiveTab(tab as Tab)}
+        onTabChange={handleTabChange}
       />
 
       {/* Main content */}

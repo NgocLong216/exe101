@@ -67,7 +67,28 @@ public class GoogleAuthService {
                     if (Boolean.FALSE.equals(user.getStatus())) {
                         throw new IllegalStateException("Account has been deleted");
                     }
-                    return user;
+
+                    // Repair users created by older authentication flows that did
+                    // not persist all required profile fields.
+                    if (user.getRole() == null) {
+                        user.setRole(userRole);
+                    }
+                    if (user.getCreatedAt() == null) {
+                        user.setCreatedAt(LocalDateTime.now());
+                    }
+
+                    // Keep the local profile in sync with the latest Firebase data.
+                    if (decoded.getEmail() != null) {
+                        user.setEmail(decoded.getEmail());
+                    }
+                    if (decoded.getName() != null) {
+                        user.setName(decoded.getName());
+                    }
+                    if (decoded.getPicture() != null) {
+                        user.setAvatar(decoded.getPicture());
+                    }
+
+                    return userRepository.save(user);
                 })
                 .orElseGet(() -> {
                     User u = new User();

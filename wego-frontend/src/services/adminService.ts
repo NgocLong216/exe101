@@ -3,7 +3,9 @@ import { getAuth, signOut } from "firebase/auth";
 const API_URL = import.meta.env.VITE_API_URL;
 
 async function getAuthHeader() {
-    const user = getAuth().currentUser;
+    const auth = getAuth();
+    await auth.authStateReady();
+    const user = auth.currentUser;
 
     if (!user) {
         throw new Error("User not authenticated");
@@ -18,20 +20,12 @@ async function getAuthHeader() {
 
 
 export const getUserCount = async () => {
-    const user = getAuth().currentUser;
-
-    if (!user) {
-        throw new Error("User not authenticated");
-    }
-
-    const token = await user.getIdToken();
+    const headers = await getAuthHeader();
 
     const res = await fetch(
         `${API_URL}/api/admin/users/count`,
         {
-            headers: {
-                Authorization: `Bearer ${token}`,
-            },
+            headers,
         }
     );
 
@@ -56,6 +50,27 @@ export async function getAllUsers() {
     return res.json();
 }
 
+export async function uploadPremiumPaymentImage(firebaseUid: string, image: File) {
+    const headers = await getAuthHeader();
+    const formData = new FormData();
+    formData.append("image", image);
+
+    const res = await fetch(
+        `${API_URL}/api/admin/users/${encodeURIComponent(firebaseUid)}/premium-payment-image`,
+        {
+            method: "PUT",
+            headers,
+            body: formData,
+        }
+    );
+
+    if (!res.ok) {
+        throw new Error((await res.text()) || "Failed to upload payment image");
+    }
+
+    return res.json() as Promise<{ premiumPaymentImageUrl: string }>;
+}
+
 export type PremiumQr = {
     redeemUrl: string;
     qrCodeDataUrl: string;
@@ -73,21 +88,52 @@ export async function createPremiumQr(): Promise<PremiumQr> {
     return res.json();
 }
 
+const csvCell = (value: unknown) => {
+    let text = value == null ? "" : String(value);
+    if (/^[=+\-@]/.test(text)) text = `'${text}`;
+    return `"${text.replace(/"/g, '""')}"`;
+};
+
+export async function exportUsersReport() {
+    const users = await getAllUsers();
+    const columns = [
+        ["Firebase UID", (user: any) => user.firebaseUid],
+        ["Name", (user: any) => user.name],
+        ["Email", (user: any) => user.email],
+        ["Role", (user: any) => user.role?.name],
+        ["Plan", (user: any) => user.plan || "FREE"],
+        ["Plan expires at", (user: any) => user.planExpiresAt],
+        ["Status", (user: any) => user.status === true ? "ACTIVE" : "INACTIVE"],
+        ["Joined at", (user: any) => user.createdAt],
+        ["Premium payment image", (user: any) => user.premiumPaymentImageUrl],
+    ] as const;
+
+    const rows = [
+        columns.map(([heading]) => csvCell(heading)).join(","),
+        ...users.map((user: any) =>
+            columns.map(([, getValue]) => csvCell(getValue(user))).join(",")
+        ),
+    ];
+    const blob = new Blob(["\uFEFF", rows.join("\r\n")], {
+        type: "text/csv;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `wego-users-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+}
+
 export const getScheduleCount = async () => {
-    const user = getAuth().currentUser;
-
-    if (!user) {
-        throw new Error("User not authenticated");
-    }
-
-    const token = await user.getIdToken();
+    const headers = await getAuthHeader();
 
     const res = await fetch(
         `${API_URL}/api/admin/schedules/count`,
         {
-            headers: {
-                Authorization: `Bearer ${token}`,
-            },
+            headers,
         }
     );
 
@@ -99,20 +145,12 @@ export const getScheduleCount = async () => {
 };
 
 export const getAllSchedules = async () => {
-    const user = getAuth().currentUser;
-
-    if (!user) {
-        throw new Error("User not authenticated");
-    }
-
-    const token = await user.getIdToken();
+    const headers = await getAuthHeader();
 
     const res = await fetch(
         `${API_URL}/api/admin/schedules`,
         {
-            headers: {
-                Authorization: `Bearer ${token}`,
-            },
+            headers,
         }
     );
 
@@ -124,20 +162,12 @@ export const getAllSchedules = async () => {
 };
 
 export const getQueryCount = async () => {
-    const user = getAuth().currentUser;
-
-    if (!user) {
-        throw new Error("User not authenticated");
-    }
-
-    const token = await user.getIdToken();
+    const headers = await getAuthHeader();
 
     const res = await fetch(
         `${API_URL}/api/admin/queries/count`,
         {
-            headers: {
-                Authorization: `Bearer ${token}`,
-            },
+            headers,
         }
     );
 
@@ -149,20 +179,12 @@ export const getQueryCount = async () => {
 };
 
 export const getAllQueries = async () => {
-    const user = getAuth().currentUser;
-
-    if (!user) {
-        throw new Error("User not authenticated");
-    }
-
-    const token = await user.getIdToken();
+    const headers = await getAuthHeader();
 
     const res = await fetch(
         `${API_URL}/api/admin/queries`,
         {
-            headers: {
-                Authorization: `Bearer ${token}`,
-            },
+            headers,
         }
     );
 
@@ -174,20 +196,12 @@ export const getAllQueries = async () => {
 };
 
 export const getInteractionHeatmap = async () => {
-    const user = getAuth().currentUser;
-
-    if (!user) {
-        throw new Error("User not authenticated");
-    }
-
-    const token = await user.getIdToken();
+    const headers = await getAuthHeader();
 
     const res = await fetch(
         `${API_URL}/api/admin/queries/heatmap`,
         {
-            headers: {
-                Authorization: `Bearer ${token}`,
-            },
+            headers,
         }
     );
 
@@ -195,19 +209,11 @@ export const getInteractionHeatmap = async () => {
 };
 
 export const logout = async () => {
-    const user = getAuth().currentUser;
-
-    if (!user) {
-        throw new Error("User not authenticated");
-    }
-
-    const token = await user.getIdToken();
+    const headers = await getAuthHeader();
 
     const res = await fetch(`${API_URL}/api/auth/logout`, {
         method: "POST",
-        headers: {
-            Authorization: `Bearer ${token}`,
-        },
+        headers,
     });
 
     if (!res.ok) {
@@ -231,7 +237,10 @@ export const getRecentActivities = async () => {
     );
 
     if (!res.ok) {
-        throw new Error("Failed to fetch activities");
+        const detail = await res.text();
+        throw new Error(
+            `Failed to fetch activities (${res.status})${detail ? `: ${detail}` : ""}`
+        );
     }
 
     return res.json();

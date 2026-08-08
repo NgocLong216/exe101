@@ -5,12 +5,18 @@ import com.wego.wego_backend.entity.User;
 import com.wego.wego_backend.service.AdminService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/admin")
@@ -25,6 +31,23 @@ public class AdminController {
         return ResponseEntity.ok(
                 adminService.getAllUsers(auth.getName())
         );
+    }
+
+    @PutMapping(
+            value = "/users/{firebaseUid}/premium-payment-image",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE
+    )
+    public ResponseEntity<Map<String, String>> uploadPremiumPaymentImage(
+            @PathVariable String firebaseUid,
+            @RequestParam("image") MultipartFile image,
+            Authentication authentication
+    ) {
+        String imageUrl = adminService.uploadPremiumPaymentImage(
+                authentication.getName(),
+                firebaseUid,
+                image
+        );
+        return ResponseEntity.ok(Map.of("premiumPaymentImageUrl", imageUrl));
     }
 
     @GetMapping("/users/count")

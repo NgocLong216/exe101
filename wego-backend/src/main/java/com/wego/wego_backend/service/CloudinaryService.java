@@ -15,11 +15,19 @@ public class CloudinaryService {
 
     public String uploadFile(MultipartFile file) {
 
+        return uploadFile(file, "wego/groups");
+    }
+
+    public String uploadFile(MultipartFile file, String folder) {
+
         try {
 
             Map uploadResult = cloudinary.uploader().upload(
                     file.getBytes(),
-                    Map.of("folder", "wego/groups")
+                    Map.of(
+                            "folder", folder,
+                            "resource_type", "image"
+                    )
             );
 
             return uploadResult.get("secure_url").toString();
