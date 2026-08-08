@@ -22,9 +22,11 @@ export default function Users() {
   const [creatingQr, setCreatingQr] = useState(false);
   const [uploadingUserId, setUploadingUserId] = useState<string | null>(null);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [openMenuUserId, setOpenMenuUserId] = useState<string | null>(null);
   const paymentImageInputRef = useRef<HTMLInputElement>(null);
 
   const choosePaymentImage = (firebaseUid: string) => {
+    setOpenMenuUserId(null);
     setSelectedUserId(firebaseUid);
     paymentImageInputRef.current?.click();
   };
@@ -46,12 +48,8 @@ export default function Users() {
 
     setUploadingUserId(firebaseUid);
     try {
-      const result = await uploadPremiumPaymentImage(firebaseUid, file);
-      setUsers((current) => current.map((user) =>
-        user.firebaseUid === firebaseUid
-          ? { ...user, premiumPaymentImageUrl: result.premiumPaymentImageUrl }
-          : user
-      ));
+      await uploadPremiumPaymentImage(firebaseUid, file);
+      window.location.reload();
     } catch (error) {
       window.alert(error instanceof Error ? error.message : "Could not upload payment image");
     } finally {
@@ -227,16 +225,39 @@ export default function Users() {
                       <span className="text-xs text-slate-400">No image</span>
                     )}
                   </td>
-                  <td className="px-5 py-3.5 text-right">
+                  <td className="relative px-5 py-3.5 text-right">
                     <button
                       type="button"
                       disabled={uploadingUserId === user.firebaseUid}
-                      onClick={() => choosePaymentImage(user.firebaseUid)}
-                      title={user.premiumPaymentImageUrl ? "Replace payment image" : "Upload payment image"}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 opacity-0 group-hover:opacity-100 disabled:opacity-50 transition-all"
+                      onClick={() => setOpenMenuUserId((current) =>
+                        current === user.firebaseUid ? null : user.firebaseUid
+                      )}
+                      title="User actions"
+                      aria-haspopup="menu"
+                      aria-expanded={openMenuUserId === user.firebaseUid}
+                      className={`p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-50 transition-all ${
+                        openMenuUserId === user.firebaseUid
+                          ? "bg-slate-100 text-slate-700 opacity-100"
+                          : "opacity-0 group-hover:opacity-100"
+                      }`}
                     >
                       <MoreHorizontal size={15} />
                     </button>
+                    {openMenuUserId === user.firebaseUid && (
+                      <div
+                        role="menu"
+                        className="absolute right-5 top-11 z-20 min-w-36 rounded-lg border border-slate-200 bg-white p-1 shadow-lg"
+                      >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => choosePaymentImage(user.firebaseUid)}
+                          className="w-full rounded-md px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100"
+                        >
+                          Upload image
+                        </button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               );

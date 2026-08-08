@@ -284,6 +284,7 @@ public class AdminService {
                 });
 
         return activities.stream()
+                .filter(activity -> activity.getCreatedAt() != null)
                 .sorted(
                         Comparator.comparing(
                                 ActivityResponse::getCreatedAt

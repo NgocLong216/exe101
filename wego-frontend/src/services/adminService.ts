@@ -3,7 +3,9 @@ import { getAuth, signOut } from "firebase/auth";
 const API_URL = import.meta.env.VITE_API_URL;
 
 async function getAuthHeader() {
-    const user = getAuth().currentUser;
+    const auth = getAuth();
+    await auth.authStateReady();
+    const user = auth.currentUser;
 
     if (!user) {
         throw new Error("User not authenticated");
@@ -18,20 +20,12 @@ async function getAuthHeader() {
 
 
 export const getUserCount = async () => {
-    const user = getAuth().currentUser;
-
-    if (!user) {
-        throw new Error("User not authenticated");
-    }
-
-    const token = await user.getIdToken();
+    const headers = await getAuthHeader();
 
     const res = await fetch(
         `${API_URL}/api/admin/users/count`,
         {
-            headers: {
-                Authorization: `Bearer ${token}`,
-            },
+            headers,
         }
     );
 
@@ -95,20 +89,12 @@ export async function createPremiumQr(): Promise<PremiumQr> {
 }
 
 export const getScheduleCount = async () => {
-    const user = getAuth().currentUser;
-
-    if (!user) {
-        throw new Error("User not authenticated");
-    }
-
-    const token = await user.getIdToken();
+    const headers = await getAuthHeader();
 
     const res = await fetch(
         `${API_URL}/api/admin/schedules/count`,
         {
-            headers: {
-                Authorization: `Bearer ${token}`,
-            },
+            headers,
         }
     );
 
@@ -120,20 +106,12 @@ export const getScheduleCount = async () => {
 };
 
 export const getAllSchedules = async () => {
-    const user = getAuth().currentUser;
-
-    if (!user) {
-        throw new Error("User not authenticated");
-    }
-
-    const token = await user.getIdToken();
+    const headers = await getAuthHeader();
 
     const res = await fetch(
         `${API_URL}/api/admin/schedules`,
         {
-            headers: {
-                Authorization: `Bearer ${token}`,
-            },
+            headers,
         }
     );
 
@@ -145,20 +123,12 @@ export const getAllSchedules = async () => {
 };
 
 export const getQueryCount = async () => {
-    const user = getAuth().currentUser;
-
-    if (!user) {
-        throw new Error("User not authenticated");
-    }
-
-    const token = await user.getIdToken();
+    const headers = await getAuthHeader();
 
     const res = await fetch(
         `${API_URL}/api/admin/queries/count`,
         {
-            headers: {
-                Authorization: `Bearer ${token}`,
-            },
+            headers,
         }
     );
 
@@ -170,20 +140,12 @@ export const getQueryCount = async () => {
 };
 
 export const getAllQueries = async () => {
-    const user = getAuth().currentUser;
-
-    if (!user) {
-        throw new Error("User not authenticated");
-    }
-
-    const token = await user.getIdToken();
+    const headers = await getAuthHeader();
 
     const res = await fetch(
         `${API_URL}/api/admin/queries`,
         {
-            headers: {
-                Authorization: `Bearer ${token}`,
-            },
+            headers,
         }
     );
 
@@ -195,20 +157,12 @@ export const getAllQueries = async () => {
 };
 
 export const getInteractionHeatmap = async () => {
-    const user = getAuth().currentUser;
-
-    if (!user) {
-        throw new Error("User not authenticated");
-    }
-
-    const token = await user.getIdToken();
+    const headers = await getAuthHeader();
 
     const res = await fetch(
         `${API_URL}/api/admin/queries/heatmap`,
         {
-            headers: {
-                Authorization: `Bearer ${token}`,
-            },
+            headers,
         }
     );
 
@@ -216,19 +170,11 @@ export const getInteractionHeatmap = async () => {
 };
 
 export const logout = async () => {
-    const user = getAuth().currentUser;
-
-    if (!user) {
-        throw new Error("User not authenticated");
-    }
-
-    const token = await user.getIdToken();
+    const headers = await getAuthHeader();
 
     const res = await fetch(`${API_URL}/api/auth/logout`, {
         method: "POST",
-        headers: {
-            Authorization: `Bearer ${token}`,
-        },
+        headers,
     });
 
     if (!res.ok) {
@@ -252,7 +198,10 @@ export const getRecentActivities = async () => {
     );
 
     if (!res.ok) {
-        throw new Error("Failed to fetch activities");
+        const detail = await res.text();
+        throw new Error(
+            `Failed to fetch activities (${res.status})${detail ? `: ${detail}` : ""}`
+        );
     }
 
     return res.json();

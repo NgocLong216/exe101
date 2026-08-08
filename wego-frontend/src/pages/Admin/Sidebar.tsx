@@ -1,5 +1,4 @@
 import { LayoutDashboard, Users, CalendarDays, Bot, HelpCircle, LogOut } from "lucide-react";
-import { useState } from "react";
 import { logout } from "../../services/adminService";
 
 const navItems = [
@@ -20,11 +19,8 @@ interface SidebarProps {
 }
 
 export default function Sidebar({ activeTab = "dashboard", onTabChange }: SidebarProps) {
-  const [active, setActive] = useState(activeTab);
-
   const handleClick = (href: string) => {
     const tab = href.replace("#", "");
-    setActive(tab);
     onTabChange?.(tab);
   };
 
@@ -62,7 +58,7 @@ export default function Sidebar({ activeTab = "dashboard", onTabChange }: Sideba
       {/* Nav */}
       <nav className="flex-1 px-3 py-4 space-y-0.5">
         {navItems.map(({ label, icon: Icon, href }) => {
-          const isActive = active === href.replace("#", "");
+          const isActive = activeTab === href.replace("#", "");
           return (
             <a
               key={label}
