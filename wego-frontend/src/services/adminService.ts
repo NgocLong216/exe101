@@ -56,6 +56,27 @@ export async function getAllUsers() {
     return res.json();
 }
 
+export async function uploadPremiumPaymentImage(firebaseUid: string, image: File) {
+    const headers = await getAuthHeader();
+    const formData = new FormData();
+    formData.append("image", image);
+
+    const res = await fetch(
+        `${API_URL}/api/admin/users/${encodeURIComponent(firebaseUid)}/premium-payment-image`,
+        {
+            method: "PUT",
+            headers,
+            body: formData,
+        }
+    );
+
+    if (!res.ok) {
+        throw new Error((await res.text()) || "Failed to upload payment image");
+    }
+
+    return res.json() as Promise<{ premiumPaymentImageUrl: string }>;
+}
+
 export type PremiumQr = {
     redeemUrl: string;
     qrCodeDataUrl: string;

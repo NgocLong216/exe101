@@ -8,6 +8,8 @@ import com.wego.wego_backend.entity.User;
 import com.wego.wego_backend.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -28,6 +30,34 @@ public class AdminService {
     private final ScheduleHistoryRepository scheduleHistoryRepository;
     private final AiQueryHistoryRepository aiQueryHistoryRepository;
     private final GroupRepository groupRepository;
+    private final CloudinaryService cloudinaryService;
+
+    @Transactional
+    public String uploadPremiumPaymentImage(
+            String currentUid,
+            String targetUid,
+            MultipartFile image
+    ) {
+        requireAdmin(currentUid);
+
+        if (image == null || image.isEmpty()) {
+            throw new IllegalArgumentException("Payment image is required");
+        }
+        if (image.getSize() > 5 * 1024 * 1024) {
+            throw new IllegalArgumentException("Payment image must not exceed 5 MB");
+        }
+        String contentType = image.getContentType();
+        if (contentType == null || !contentType.startsWith("image/")) {
+            throw new IllegalArgumentException("Only image files are allowed");
+        }
+
+        User user = userRepository.findById(targetUid)
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+        String imageUrl = cloudinaryService.uploadFile(image, "wego/premium-payments");
+        user.setPremiumPaymentImageUrl(imageUrl);
+        userRepository.save(user);
+        return imageUrl;
+    }
 
     public void requireAdmin(String firebaseUid) {
 

@@ -49,6 +49,9 @@ public class User {
 
     private LocalDateTime planExpiresAt;
 
+    @Column(name = "premium_payment_image_url", length = 1000)
+    private String premiumPaymentImageUrl;
+
     // Database default keeps existing users onboarded during schema migration;
     // newly constructed User objects still start at false.
     @Column(nullable = false, columnDefinition = "boolean default true")

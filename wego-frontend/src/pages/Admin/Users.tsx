@@ -1,6 +1,6 @@
 import { Search, MoreHorizontal, ChevronLeft, ChevronRight, QrCode, Download, X } from "lucide-react";
-import { useEffect, useState } from "react";
-import { createPremiumQr, getAllUsers, type PremiumQr } from "../../services/adminService";
+import { useEffect, useRef, useState } from "react";
+import { createPremiumQr, getAllUsers, uploadPremiumPaymentImage, type PremiumQr } from "../../services/adminService";
 import { getDatabase, ref, onValue } from "firebase/database";
 
 const roleColors: Record<string, string> = {
@@ -20,6 +20,45 @@ export default function Users() {
   const [presence, setPresence] = useState<any>({});
   const [premiumQr, setPremiumQr] = useState<PremiumQr | null>(null);
   const [creatingQr, setCreatingQr] = useState(false);
+  const [uploadingUserId, setUploadingUserId] = useState<string | null>(null);
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const paymentImageInputRef = useRef<HTMLInputElement>(null);
+
+  const choosePaymentImage = (firebaseUid: string) => {
+    setSelectedUserId(firebaseUid);
+    paymentImageInputRef.current?.click();
+  };
+
+  const handlePaymentImageChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    const firebaseUid = selectedUserId;
+    event.target.value = "";
+
+    if (!file || !firebaseUid) return;
+    if (!file.type.startsWith("image/")) {
+      window.alert("Please select an image file.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      window.alert("The image must not exceed 5 MB.");
+      return;
+    }
+
+    setUploadingUserId(firebaseUid);
+    try {
+      const result = await uploadPremiumPaymentImage(firebaseUid, file);
+      setUsers((current) => current.map((user) =>
+        user.firebaseUid === firebaseUid
+          ? { ...user, premiumPaymentImageUrl: result.premiumPaymentImageUrl }
+          : user
+      ));
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "Could not upload payment image");
+    } finally {
+      setUploadingUserId(null);
+      setSelectedUserId(null);
+    }
+  };
 
   const handleCreateQr = async () => {
     setCreatingQr(true);
@@ -65,6 +104,13 @@ export default function Users() {
 
   return (
     <div className="p-8 space-y-6">
+      <input
+        ref={paymentImageInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={handlePaymentImageChange}
+      />
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Users</h1>
@@ -109,7 +155,7 @@ export default function Users() {
         <table className="w-full">
           <thead>
             <tr className="bg-slate-50">
-              {["Name", "Role", "Plan", "Status", "Joined", ""].map((h) => (
+              {["Name", "Role", "Plan", "Status", "Joined", "Premium Payment", ""].map((h) => (
                 <th key={h} className="text-left px-5 py-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
                   {h}
                 </th>
@@ -122,7 +168,7 @@ export default function Users() {
                 presence[user.firebaseUid]?.online;
 
               return (
-                <tr key={user.id} className="hover:bg-slate-50/60 transition-colors group">
+                <tr key={user.firebaseUid} className="hover:bg-slate-50/60 transition-colors group">
                   <td className="px-5 py-3.5">
                     <div className="flex items-center gap-3">
                       <div className="w-8 h-8 rounded-full bg-slate-700 flex items-center justify-center shrink-0">
@@ -163,8 +209,32 @@ export default function Users() {
                     </span>
                   </td>
                   <td className="px-5 py-3.5 text-xs text-slate-500">{new Date(user.createdAt).toLocaleDateString()}</td>
+                  <td className="px-5 py-3.5">
+                    {user.premiumPaymentImageUrl ? (
+                      <a
+                        href={user.premiumPaymentImageUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        title="View full payment image"
+                      >
+                        <img
+                          src={user.premiumPaymentImageUrl}
+                          alt={`Premium payment by ${user.name}`}
+                          className="h-10 w-10 rounded-lg border border-slate-200 object-cover hover:opacity-80"
+                        />
+                      </a>
+                    ) : (
+                      <span className="text-xs text-slate-400">No image</span>
+                    )}
+                  </td>
                   <td className="px-5 py-3.5 text-right">
-                    <button className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 opacity-0 group-hover:opacity-100 transition-all">
+                    <button
+                      type="button"
+                      disabled={uploadingUserId === user.firebaseUid}
+                      onClick={() => choosePaymentImage(user.firebaseUid)}
+                      title={user.premiumPaymentImageUrl ? "Replace payment image" : "Upload payment image"}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 opacity-0 group-hover:opacity-100 disabled:opacity-50 transition-all"
+                    >
                       <MoreHorizontal size={15} />
                     </button>
                   </td>
