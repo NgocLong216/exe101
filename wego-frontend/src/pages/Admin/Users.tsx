@@ -1,5 +1,5 @@
 import { Search, MoreHorizontal, ChevronLeft, ChevronRight, QrCode, Download, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPremiumQr, exportUsersReport, getAllUsers, uploadPremiumPaymentImage, type PremiumQr } from "../../services/adminService";
 import { getDatabase, ref, onValue } from "firebase/database";
 
@@ -8,15 +8,36 @@ const roleColors: Record<string, string> = {
   USER: "bg-blue-100 text-blue-700",
 };
 
+const planColors: Record<string, string> = {
+  PLUS: "bg-amber-100 text-amber-800 ring-1 ring-inset ring-amber-200",
+  FREE: "bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200",
+};
+
 export default function Users() {
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const filtered = users.filter(
-    (u) =>
-      u.name.toLowerCase().includes(search.toLowerCase()) ||
-      u.email.toLowerCase().includes(search.toLowerCase())
+  const [roleFilter, setRoleFilter] = useState("ALL");
+  const [planFilter, setPlanFilter] = useState("ALL");
+  const roleOptions = useMemo(
+    () => [...new Set(users.map((user) => user.role?.name).filter(Boolean))].sort(),
+    [users]
   );
+  const planOptions = useMemo(
+    () => [...new Set(users.map((user) => user.plan || "FREE"))].sort(),
+    [users]
+  );
+  const filtered = users.filter((user) => {
+    const query = search.trim().toLowerCase();
+    const matchesSearch =
+      !query ||
+      (user.name || "").toLowerCase().includes(query) ||
+      (user.email || "").toLowerCase().includes(query);
+    const matchesRole = roleFilter === "ALL" || user.role?.name === roleFilter;
+    const matchesPlan = planFilter === "ALL" || (user.plan || "FREE") === planFilter;
+
+    return matchesSearch && matchesRole && matchesPlan;
+  });
   const [presence, setPresence] = useState<any>({});
   const [premiumQr, setPremiumQr] = useState<PremiumQr | null>(null);
   const [creatingQr, setCreatingQr] = useState(false);
@@ -171,9 +192,38 @@ export default function Users() {
         <table className="w-full">
           <thead>
             <tr className="bg-slate-50">
-              {["Name", "Role", "Plan", "Status", "Joined", "Premium Payment", ""].map((h) => (
-                <th key={h} className="text-left px-5 py-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
-                  {h}
+              <th className="text-left px-5 py-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Name</th>
+              <th className="text-left px-5 py-2 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                <label className="flex flex-col gap-1">
+                  <span>Role</span>
+                  <select
+                    aria-label="Filter users by role"
+                    value={roleFilter}
+                    onChange={(event) => setRoleFilter(event.target.value)}
+                    className="w-24 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium normal-case tracking-normal text-slate-600 outline-none focus:ring-2 focus:ring-slate-200"
+                  >
+                    <option value="ALL">All roles</option>
+                    {roleOptions.map((role) => <option key={role} value={role}>{role}</option>)}
+                  </select>
+                </label>
+              </th>
+              <th className="text-left px-5 py-2 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                <label className="flex flex-col gap-1">
+                  <span>Plan</span>
+                  <select
+                    aria-label="Filter users by plan"
+                    value={planFilter}
+                    onChange={(event) => setPlanFilter(event.target.value)}
+                    className="w-24 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium normal-case tracking-normal text-slate-600 outline-none focus:ring-2 focus:ring-slate-200"
+                  >
+                    <option value="ALL">All plans</option>
+                    {planOptions.map((plan) => <option key={plan} value={plan}>{plan}</option>)}
+                  </select>
+                </label>
+              </th>
+              {["Status", "Joined", "Premium Payment", ""].map((heading) => (
+                <th key={heading} className="text-left px-5 py-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                  {heading}
                 </th>
               ))}
             </tr>
@@ -204,7 +254,7 @@ export default function Users() {
                     </span>
                   </td>
                   <td className="px-5 py-3.5">
-                    <span className="text-xs font-semibold text-slate-600">
+                    <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold ${planColors[user.plan || "FREE"] || planColors.FREE}`}>
                       {user.plan || "FREE"}
                     </span>
                   </td>
