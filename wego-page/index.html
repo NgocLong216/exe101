@@ -188,9 +188,11 @@
                     </div>
                     <div>
                         <p class="font-label-lg text-on-surface-variant">Tổng lượt truy cập trang</p>
-                        <p id="visit-count" class="font-headline-md text-headline-md text-on-background" aria-live="polite">
-                            Đang tải...
-                        </p>
+                        <img
+                            class="h-7 mt-1"
+                            src="https://hits.sh/wego-ten.vercel.app.svg?view=total&amp;style=flat-square&amp;label=L%C6%B0%E1%BB%A3t%20truy%20c%E1%BA%ADp&amp;color=006e28&amp;labelColor=3b4b3a"
+                            alt="Tổng lượt truy cập WeGo"
+                        />
                     </div>
                 </div>
             </div>
@@ -335,31 +337,7 @@
                 observer.observe(card);
             });
 
-            updateVisitCount();
         });
-
-        async function updateVisitCount() {
-            const counter = document.getElementById('visit-count');
-            const counterUrl = 'https://api.counterapi.dev/v1/wego-app-landing-page/homepage';
-
-            try {
-                const isCountedInSession = sessionStorage.getItem('wego-homepage-visit-counted') === 'true';
-                const response = await fetch(`${counterUrl}${isCountedInSession ? '' : '/up'}`);
-                if (!response.ok) throw new Error('Không thể tải bộ đếm');
-
-                const data = await response.json();
-                const count = Number(data.count);
-                if (!Number.isFinite(count)) throw new Error('Dữ liệu bộ đếm không hợp lệ');
-
-                counter.textContent = count.toLocaleString('vi-VN');
-                if (!isCountedInSession) {
-                    sessionStorage.setItem('wego-homepage-visit-counted', 'true');
-                }
-            } catch (error) {
-                counter.textContent = 'Chưa thể cập nhật';
-                console.error(error);
-            }
-        }
     </script>
     <script src="js/layout.js"></script>
 </body>
